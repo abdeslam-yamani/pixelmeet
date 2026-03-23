@@ -1,0 +1,180 @@
+// ============================================================
+// PixelMeet — main.js — Point d'entrée
+// ============================================================
+// Initialise l'application : écran d'accueil, connexion
+// réseau, et lancement du jeu.
+// ============================================================
+
+(function () {
+  'use strict';
+
+  // ── Éléments DOM ─────────────────────────────────────────
+  const welcomeScreen = document.getElementById('welcome-screen');
+  const gameScreen = document.getElementById('game-screen');
+  const pseudoInput = document.getElementById('pseudo-input');
+  const joinBtn = document.getElementById('join-btn');
+  const canvas = document.getElementById('game-canvas');
+  const hudPseudo = document.getElementById('hud-pseudo');
+
+  let playerName = 'Joueur';
+
+  // ── Rejoindre la partie ──────────────────────────────────
+  function joinGame() {
+    playerName = pseudoInput.value.trim() || 'Joueur';
+
+    // Masquer l'accueil, afficher le jeu
+    welcomeScreen.style.display = 'none';
+    gameScreen.style.display = 'flex';
+
+    // Afficher le pseudo dans le HUD
+    if (hudPseudo) hudPseudo.textContent = playerName;
+
+    // Initialiser le canvas et le jeu
+    Game.init(canvas);
+
+    // Se connecter au serveur
+    Network.connect({
+      onInit: handleInit,
+      onPlayerJoined: handlePlayerJoined,
+      onPlayerMoved: handlePlayerMoved,
+      onPlayerLeft: handlePlayerLeft,
+      onPlayerNamed: handlePlayerNamed,
+      onPeerRegistered: handlePeerRegistered,
+    });
+  }
+
+  // ── Handlers réseau ──────────────────────────────────────
+
+  /**
+   * Reçu à la connexion : données initiales
+   */
+  function handleInit(data) {
+    console.log('[MAIN] Init reçu — Mon ID:', data.id);
+
+    // Créer le joueur local
+    Game.createLocalPlayer({
+      id: data.id,
+      x: data.player.x,
+      y: data.player.y,
+      color: data.player.color,
+      name: playerName,
+    });
+
+    // Envoyer le pseudo au serveur
+    Network.sendName(playerName);
+
+    // Ajouter tous les joueurs déjà connectés
+    for (const id in data.players) {
+      if (id !== data.id) {
+        Game.addRemotePlayer(data.players[id]);
+      }
+    }
+
+    // Mettre à jour le HUD
+    Game.updateHUD();
+
+    // Lancer la boucle de jeu
+    Game.start();
+
+    // Initialiser WebRTC si disponible (parties 3/4)
+    if (typeof WebRTC !== 'undefined' && WebRTC.initWebRTC) {
+      initWebRTCModule();
+    }
+  }
+
+  /**
+   * Initialise le module WebRTC (parties 3/4)
+   */
+  async function initWebRTCModule() {
+    try {
+      // Initialiser les médias (caméra/micro)
+      if (typeof Media !== 'undefined' && Media.initMedia) {
+        await Media.initMedia();
+        // Afficher les contrôles média
+        const mediaControls = document.getElementById('media-controls');
+        if (mediaControls) mediaControls.style.display = 'flex';
+      }
+
+      // Initialiser PeerJS
+      WebRTC.initWebRTC((peerId) => {
+        console.log('[MAIN] PeerJS ouvert, peerId:', peerId);
+        Network.registerPeer(peerId);
+      });
+    } catch (err) {
+      console.warn('[MAIN] Erreur init WebRTC:', err);
+    }
+  }
+
+  /**
+   * Un nouveau joueur rejoint
+   */
+  function handlePlayerJoined(playerData) {
+    Game.addRemotePlayer(playerData);
+
+    // Enregistrer le peer si disponible
+    if (playerData.peerId && typeof WebRTC !== 'undefined' && WebRTC.registerPeer) {
+      WebRTC.registerPeer(playerData.id, playerData.peerId);
+    }
+  }
+
+  /**
+   * Un joueur a bougé
+   */
+  function handlePlayerMoved(data) {
+    Game.moveRemotePlayer(data);
+  }
+
+  /**
+   * Un joueur est parti
+   */
+  function handlePlayerLeft(data) {
+    Game.removeRemotePlayer(data.id);
+
+    // Nettoyer la connexion WebRTC
+    if (typeof WebRTC !== 'undefined' && WebRTC.disconnectPeer) {
+      WebRTC.disconnectPeer(data.id);
+    }
+  }
+
+  /**
+   * Un joueur a changé de nom
+   */
+  function handlePlayerNamed(data) {
+    Game.renamePlayer(data.id, data.name);
+  }
+
+  /**
+   * Un joueur a enregistré son PeerJS ID
+   */
+  function handlePeerRegistered(data) {
+    // Stocker le peerId sur le joueur distant
+    const remotePlayers = Game.getRemotePlayers();
+    if (remotePlayers[data.id]) {
+      remotePlayers[data.id].peerId = data.peerId;
+    }
+
+    // Enregistrer dans le module WebRTC
+    if (typeof WebRTC !== 'undefined' && WebRTC.registerPeer) {
+      WebRTC.registerPeer(data.id, data.peerId);
+    }
+  }
+
+  // ── Event listeners ──────────────────────────────────────
+  joinBtn.addEventListener('click', joinGame);
+
+  pseudoInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') joinGame();
+  });
+
+  // Focus auto sur l'input
+  pseudoInput.focus();
+
+  // Nettoyage à la fermeture
+  window.addEventListener('beforeunload', () => {
+    if (typeof WebRTC !== 'undefined' && WebRTC.destroyWebRTC) {
+      WebRTC.destroyWebRTC();
+    }
+  });
+
+  console.log('[MAIN] PixelMeet chargé — En attente de connexion...');
+})();
