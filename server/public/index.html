@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PixelMeet — Test Serveur</title>
+  <style>
+    body {
+      font-family: 'Courier New', monospace;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    h1 { color: #4ECDC4; }
+    #log {
+      background: #16213e;
+      border: 2px solid #4ECDC4;
+      border-radius: 8px;
+      padding: 16px;
+      width: 600px;
+      max-height: 400px;
+      overflow-y: auto;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+    .info { color: #4ECDC4; }
+    .warn { color: #FFEAA7; }
+    .err { color: #FF6B6B; }
+    #status {
+      margin: 16px 0;
+      padding: 8px 24px;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+    .connected { background: #2d5016; color: #96CEB4; }
+    .disconnected { background: #5c1a1a; color: #FF6B6B; }
+  </style>
+</head>
+<body>
+  <h1>🎮 PixelMeet — Test du Serveur</h1>
+  <div id="status" class="disconnected">Déconnecté</div>
+  <div id="log"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const logEl = document.getElementById('log');
+    const statusEl = document.getElementById('status');
+
+    function log(msg, cls = 'info') {
+      const line = document.createElement('div');
+      line.className = cls;
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // Connexion Socket.IO
+    const socket = io();
+
+    socket.on('connect', () => {
+      statusEl.textContent = `Connecté (${socket.id})`;
+      statusEl.className = 'connected';
+      log('Connecté au serveur Socket.IO');
+    });
+
+    socket.on('disconnect', () => {
+      statusEl.textContent = 'Déconnecté';
+      statusEl.className = 'disconnected';
+      log('Déconnecté du serveur', 'warn');
+    });
+
+    socket.on('init', (data) => {
+      log(`Init reçu — Mon ID: ${data.id}`);
+      log(`Position: (${data.player.x}, ${data.player.y}) | Couleur: ${data.player.color}`);
+      log(`Joueurs déjà connectés: ${Object.keys(data.players).length}`);
+      log(`Carte: ${data.mapData.width}x${data.mapData.height}`);
+    });
+
+    socket.on('player:joined', (player) => {
+      log(`Nouveau joueur: ${player.name} (${player.id}) à (${player.x}, ${player.y})`);
+    });
+
+    socket.on('player:moved', (data) => {
+      log(`Joueur ${data.id.substring(0, 8)}... bougé → (${data.x}, ${data.y})`);
+    });
+
+    socket.on('player:left', (data) => {
+      log(`Joueur ${data.id.substring(0, 8)}... a quitté`, 'warn');
+    });
+
+    socket.on('peer:registered', (data) => {
+      log(`PeerJS enregistré: ${data.id.substring(0, 8)}... → ${data.peerId}`);
+    });
+
+    // Test: envoyer un mouvement toutes les 2s
+    setInterval(() => {
+      if (socket.connected) {
+        const x = Math.floor(Math.random() * 600) + 100;
+        const y = Math.floor(Math.random() * 400) + 100;
+        socket.emit('player:move', { x, y });
+      }
+    }, 2000);
+  </script>
+</body>
+</html>
