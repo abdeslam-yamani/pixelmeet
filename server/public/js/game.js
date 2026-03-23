@@ -220,6 +220,28 @@ const Game = (() => {
     // Dessiner la carte
     gameMap.render(ctx, cameraX, cameraY);
 
+    // Dessiner la zone de proximité du joueur local (cercle semi-transparent)
+    if (localPlayer && typeof Proximity !== 'undefined') {
+      const pConst = Proximity.getConstants();
+      const lx = localPlayer.x - cameraX;
+      const ly = localPlayer.y - cameraY;
+
+      ctx.save();
+      ctx.globalAlpha = 0.06;
+      ctx.fillStyle = '#4ECDC4';
+      ctx.beginPath();
+      ctx.arc(lx, ly, pConst.CONNECT_RANGE, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.1;
+      ctx.strokeStyle = '#4ECDC4';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(lx, ly, pConst.CONNECT_RANGE, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Dessiner les joueurs distants (en premier, pour que le local soit au-dessus)
     for (const id in remotePlayers) {
       remotePlayers[id].render(ctx, cameraX, cameraY);

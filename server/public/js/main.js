@@ -89,10 +89,20 @@
     try {
       // Initialiser les médias (caméra/micro)
       if (typeof Media !== 'undefined' && Media.initMedia) {
-        await Media.initMedia();
+        const stream = await Media.initMedia();
         // Afficher les contrôles média
         const mediaControls = document.getElementById('media-controls');
         if (mediaControls) mediaControls.style.display = 'flex';
+
+        // Afficher la vidéo locale sur le personnage local
+        if (stream) {
+          const localPlayer = Game.getLocalPlayer();
+          if (localPlayer) {
+            localPlayer.setRemoteStream(stream); // Utilise le même mécanisme
+            localPlayer.showVideo = true;
+            localPlayer.videoOpacity = 1.0;
+          }
+        }
       }
 
       // Initialiser PeerJS
@@ -165,6 +175,38 @@
   pseudoInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') joinGame();
   });
+
+  // ── Contrôles média ──────────────────────────────────────
+  const btnMic = document.getElementById('btn-mic');
+  const btnCam = document.getElementById('btn-cam');
+  let micEnabled = true;
+  let camEnabled = true;
+
+  if (btnMic) {
+    btnMic.addEventListener('click', () => {
+      micEnabled = !micEnabled;
+      Media.setTrackEnabled('audio', micEnabled);
+      btnMic.classList.toggle('active', micEnabled);
+      btnMic.classList.toggle('muted', !micEnabled);
+      btnMic.textContent = micEnabled ? '🎤' : '🔇';
+    });
+  }
+
+  if (btnCam) {
+    btnCam.addEventListener('click', () => {
+      camEnabled = !camEnabled;
+      Media.setTrackEnabled('video', camEnabled);
+      btnCam.classList.toggle('active', camEnabled);
+      btnCam.classList.toggle('muted', !camEnabled);
+      btnCam.textContent = camEnabled ? '📷' : '📷❌';
+
+      // Cacher/afficher la vidéo locale sur le personnage
+      const localPlayer = Game.getLocalPlayer();
+      if (localPlayer) {
+        localPlayer.showVideo = camEnabled && !!localPlayer.videoEl;
+      }
+    });
+  }
 
   // Focus auto sur l'input
   pseudoInput.focus();
