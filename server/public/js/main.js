@@ -67,6 +67,11 @@
     for (const id in data.players) {
       if (id !== data.id) {
         Game.addRemotePlayer(data.players[id]);
+        // Enregistrer le peerId des joueurs existants (CRITIQUE !)
+        if (data.players[id].peerId && typeof WebRTC !== 'undefined' && WebRTC.registerPeer) {
+          console.log('[MAIN] Enregistrement peerId existant:', id, '→', data.players[id].peerId);
+          WebRTC.registerPeer(id, data.players[id].peerId);
+        }
       }
     }
 

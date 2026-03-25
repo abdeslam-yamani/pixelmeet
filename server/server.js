@@ -9,12 +9,17 @@
 
 const express = require('express');
 const http = require('http');
+const https = require('https');
+const net = require('net');
+const fs = require('fs');
 const { Server } = require('socket.io');
 const { ExpressPeerServer } = require('peer');
 const path = require('path');
 
 // ── Configuration ──────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
+const INTERNAL_HTTPS_PORT = 8443; // Interne, le mux redirige TLS ici
+const COTURN_PORT = 3478; // coturn TCP interne
 const MAP_WIDTH = 800;
 const MAP_HEIGHT = 600;
 
@@ -36,7 +41,25 @@ const COLORS = [
 
 // ── Initialisation du serveur ──────────────────────────────
 const app = express();
-const server = http.createServer(app);
+
+// Essayer HTTPS (nécessaire pour getUserMedia sur réseau)
+const certPath = path.join(__dirname, 'cert.pem');
+const keyPath = path.join(__dirname, 'key.pem');
+let server;
+let useHttps = false;
+
+if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
+  const sslOptions = {
+    key: fs.readFileSync(keyPath),
+    cert: fs.readFileSync(certPath),
+  };
+  server = https.createServer(sslOptions, app);
+  useHttps = true;
+  console.log('[SSL] Certificats trouvés → HTTPS activé');
+} else {
+  server = http.createServer(app);
+  console.log('[SSL] Pas de certificats → HTTP uniquement');
+}
 
 // Socket.IO avec configuration CORS permissive pour le dev
 const io = new Server(server, {
@@ -55,6 +78,28 @@ app.use('/peerjs', peerServer);
 
 // Servir les fichiers statiques depuis le dossier public/
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Middleware JSON pour les logs
+app.use(express.json());
+
+// ── Endpoint debug : recevoir les logs client ──────────────
+const clientLogs = [];
+app.post('/debug/log', (req, res) => {
+  const { source, logs: entries } = req.body || {};
+  if (entries && Array.isArray(entries)) {
+    entries.forEach(e => {
+      clientLogs.push({ source, ...e, serverTime: new Date().toISOString() });
+      console.log(`[CLIENT:${source}] ${e.msg}`);
+    });
+    // Garder les 200 derniers
+    while (clientLogs.length > 200) clientLogs.shift();
+  }
+  res.json({ ok: true });
+});
+
+app.get('/debug/logs', (req, res) => {
+  res.json(clientLogs);
+});
 
 // Route principale — sert index.html
 app.get('/', (req, res) => {
@@ -182,6 +227,18 @@ io.on('connection', (socket) => {
         id: socket.id,
         peerId: data.peerId,
       });
+
+      // Envoyer tous les peerIds existants à ce client
+      // (pour qu'il connaisse les peerIds des joueurs déjà connectés)
+      for (const id in players) {
+        if (id !== socket.id && players[id].peerId) {
+          socket.emit('peer:registered', {
+            id: id,
+            peerId: players[id].peerId,
+          });
+          console.log(`[PEER] Envoi peerId existant à ${players[socket.id].name}: ${players[id].name} → ${players[id].peerId}`);
+        }
+      }
     }
   });
 
@@ -212,16 +269,100 @@ peerServer.on('disconnect', (client) => {
   console.log(`[PEERJS] Client déconnecté: ${client.getId()}`);
 });
 
-// ── Démarrage du serveur ───────────────────────────────────
-server.listen(PORT, () => {
-  console.log('');
-  console.log('╔══════════════════════════════════════════╗');
-  console.log('║       🎮 PixelMeet — Serveur lancé       ║');
-  console.log('╠══════════════════════════════════════════╣');
-  console.log(`║  URL locale : http://localhost:${PORT}       ║`);
-  console.log(`║  PeerJS     : http://localhost:${PORT}/peerjs ║`);
-  console.log('║  Socket.IO  : actif                       ║');
-  console.log('╚══════════════════════════════════════════╝');
-  console.log('');
-  console.log('En attente de connexions...');
-});
+// ── Démarrage du serveur avec multiplexeur TCP ─────────────
+// Le port externe (80) reçoit TOUTES les connexions TCP.
+// On inspecte le 1ᵉʳ octet pour router :
+//   - 0x16 (TLS ClientHello) → serveur HTTPS Node.js (interne)
+//   - 0x00-0x03 ou 0x40-0x4F (STUN/TURN) → coturn TURN-over-TCP
+// ────────────────────────────────────────────────────────────
+
+function createTcpMux(externalPort) {
+  const mux = net.createServer((socket) => {
+    socket.once('error', () => socket.destroy());
+
+    // Lire le premier octet pour identifier le protocole
+    socket.once('readable', () => {
+      const chunk = socket.read(1);
+      if (!chunk || chunk.length === 0) {
+        socket.destroy();
+        return;
+      }
+
+      // Remettre l'octet dans le flux
+      socket.unshift(chunk);
+
+      const firstByte = chunk[0];
+      let targetPort;
+
+      if (firstByte === 0x16 || firstByte >= 0x80) {
+        // TLS ClientHello (0x16) ou TLS Application Data (0x80+)
+        targetPort = INTERNAL_HTTPS_PORT;
+      } else {
+        // STUN Binding (0x00-0x01), TURN Allocate (0x00-0x03),
+        // TURN ChannelData (0x40-0x7F), ou autre trafic STUN/TURN
+        targetPort = COTURN_PORT;
+      }
+
+      const proxy = net.connect({ port: targetPort, host: '127.0.0.1' }, () => {
+        proxy.pipe(socket);
+        socket.pipe(proxy);
+      });
+
+      proxy.on('error', () => {
+        socket.destroy();
+      });
+      socket.on('error', () => {
+        proxy.destroy();
+      });
+      socket.on('close', () => proxy.destroy());
+      proxy.on('close', () => socket.destroy());
+    });
+  });
+
+  mux.on('error', (err) => {
+    console.error('[MUX] Erreur:', err.message);
+  });
+
+  return mux;
+}
+
+if (useHttps) {
+  // Mode production avec multiplexeur TCP
+  // 1) HTTPS écoute en interne sur 127.0.0.1:INTERNAL_HTTPS_PORT
+  server.listen(INTERNAL_HTTPS_PORT, '127.0.0.1', () => {
+    console.log(`[MUX] HTTPS interne sur 127.0.0.1:${INTERNAL_HTTPS_PORT}`);
+  });
+
+  // 2) Le multiplexeur écoute sur le port externe (80)
+  const mux = createTcpMux(PORT);
+  mux.listen(PORT, '0.0.0.0', () => {
+    console.log('');
+    console.log('╔══════════════════════════════════════════╗');
+    console.log('║       🎮 PixelMeet — Serveur lancé       ║');
+    console.log('╠══════════════════════════════════════════╣');
+    console.log(`║  Port externe : ${PORT} (TCP mux)              ║`);
+    console.log(`║  → TLS/HTTPS  : 127.0.0.1:${INTERNAL_HTTPS_PORT}            ║`);
+    console.log(`║  → TURN TCP   : 127.0.0.1:${COTURN_PORT}            ║`);
+    console.log(`║  PeerJS       : /peerjs                    ║`);
+    console.log('║  Protocole    : HTTPS ✅ + TURN TCP ✅      ║');
+    console.log('║  Socket.IO    : actif                       ║');
+    console.log('╚══════════════════════════════════════════╝');
+    console.log('');
+    console.log('En attente de connexions...');
+  });
+} else {
+  // Mode dev sans SSL — pas de mux nécessaire
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log('');
+    console.log('╔══════════════════════════════════════════╗');
+    console.log('║       🎮 PixelMeet — Serveur lancé       ║');
+    console.log('╠══════════════════════════════════════════╣');
+    console.log(`║  URL locale : http://localhost:${PORT}       ║`);
+    console.log(`║  PeerJS     : http://localhost:${PORT}/peerjs ║`);
+    console.log('║  Protocole  : HTTP ⚠️                       ║');
+    console.log('║  Socket.IO  : actif                       ║');
+    console.log('╚══════════════════════════════════════════╝');
+    console.log('');
+    console.log('En attente de connexions...');
+  });
+}

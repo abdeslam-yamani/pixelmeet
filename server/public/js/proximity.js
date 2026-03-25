@@ -64,10 +64,10 @@ const Proximity = (() => {
     const myId = Network.getMyId();
     const connections = WebRTC.getPeerConnections();
 
-    // Compter les connexions actives
+    // Compter les connexions actives (y compris appels en cours)
     let activeConnections = 0;
     for (const id in connections) {
-      if (WebRTC.isConnected(id)) activeConnections++;
+      if (WebRTC.isConnected(id) || (WebRTC.isCallPending && WebRTC.isCallPending(id))) activeConnections++;
     }
 
     for (const playerId in remotePlayers) {
@@ -76,13 +76,14 @@ const Proximity = (() => {
 
       // Initialiser l'état si nécessaire
       if (!proximityState[playerId]) {
-        proximityState[playerId] = { connected: false, distance: Infinity };
+        proximityState[playerId] = { connected: false, distance: Infinity, waitingSince: null };
       }
 
       proximityState[playerId].distance = distance;
 
       const peerConn = connections[playerId];
       const isConnected = WebRTC.isConnected(playerId);
+      const callPending = WebRTC.isCallPending ? WebRTC.isCallPending(playerId) : false;
       const hasPeerId = remotePlayer.peerId || (peerConn && peerConn.peerId);
       const peerId = remotePlayer.peerId || (peerConn ? peerConn.peerId : null);
 
@@ -90,9 +91,10 @@ const Proximity = (() => {
 
       // Entrer dans la zone → connecter
       if (distance < CONNECT_RANGE && !isConnected && hasPeerId && activeConnections < MAX_CONNECTIONS) {
-        // Convention : seul le client avec l'ID le plus petit initie l'appel
-        if (WebRTC.shouldInitiateCall(myId, playerId)) {
-          console.log(`[PROXIMITY] Connexion à ${playerId} (distance: ${Math.round(distance)}px)`);
+        if (!callPending) {
+          // Les DEUX côtés tentent d'appeler
+          // PeerJS gère les appels croisés — le premier arrivé gagne
+          console.log(`[PROXIMITY] ▶ Tentative connexion à ${playerId} (dist: ${Math.round(distance)}px)`);
           WebRTC.connectToPeer(playerId, peerId);
           proximityState[playerId].connected = true;
           activeConnections++;
@@ -100,18 +102,19 @@ const Proximity = (() => {
       }
 
       // Sortir de la zone → déconnecter (hystérésis)
-      if (distance > DISCONNECT_RANGE && isConnected) {
+      if (distance > DISCONNECT_RANGE && (isConnected || callPending)) {
         console.log(`[PROXIMITY] Déconnexion de ${playerId} (distance: ${Math.round(distance)}px)`);
         WebRTC.disconnectPeer(playerId);
         proximityState[playerId].connected = false;
-        activeConnections--;
+        proximityState[playerId].waitingSince = null;
+        if (isConnected) activeConnections--;
       }
 
       // ── Contrôle audio/vidéo ──
 
       const audioVolume = computeAudioVolume(distance);
       const videoOpacity = computeVideoOpacity(distance);
-      const showVideo = distance < VIDEO_RANGE && isConnected;
+      const showVideo = distance < VIDEO_RANGE && (isConnected || callPending);
 
       // Mettre à jour le Player distant
       remotePlayer.audioVolume = audioVolume;

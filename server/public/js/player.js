@@ -21,7 +21,7 @@ class Player {
    * @param {string} opts.name - Pseudo du joueur
    * @param {boolean} opts.isLocal - true si c'est le joueur local
    */
-  constructor({ id, x, y, color, name, isLocal = false }) {
+  constructor({ id, x, y, color, name, isLocal = false, peerId = null }) {
     this.id = id;
     this.x = x;
     this.y = y;
@@ -42,7 +42,7 @@ class Player {
     this.bounceY = 0;      // Offset Y pour l'animation bounce
 
     // PeerJS
-    this.peerId = null;
+    this.peerId = peerId;
 
     // WebRTC streams (pour les parties 3/4)
     this.remoteStream = null;
@@ -222,8 +222,14 @@ class Player {
     }
 
     // ── Bulle vidéo (parties 3/4) ──
-    if (this.showVideo && this.videoEl && this.videoEl.readyState >= 2) {
-      this._renderVideo(ctx, drawX, drawY);
+    if (this.showVideo) {
+      if (this.videoEl && this.videoEl.readyState >= 2) {
+        try {
+          this._renderVideo(ctx, drawX, drawY);
+        } catch(e) { /* vidéo pas prête pour drawImage */ }
+      } else {
+        this._renderVideoPlaceholder(ctx, drawX, drawY);
+      }
     }
 
     // ── Pseudo au-dessus ──
@@ -293,6 +299,38 @@ class Player {
     } else {
       ctx.drawImage(this.videoEl, vx, vy, vw, vh);
     }
+
+    ctx.restore();
+  }
+
+  /**
+   * Dessine un placeholder vidéo (connexion en cours)
+   */
+  _renderVideoPlaceholder(ctx, drawX, drawY) {
+    const vw = this.isLocal ? 48 : 64;
+    const vh = this.isLocal ? 36 : 48;
+    const vx = drawX - vw / 2;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 16;
+
+    ctx.save();
+    ctx.globalAlpha = (this.videoOpacity || 0.5) * 0.6;
+
+    // Cadre
+    ctx.fillStyle = '#555';
+    this._roundRect(ctx, vx - 2, vy - 2, vw + 4, vh + 4, 6);
+    ctx.fill();
+
+    // Fond sombre
+    ctx.fillStyle = '#222';
+    this._roundRect(ctx, vx, vy, vw, vh, 4);
+    ctx.fill();
+
+    // Indicateur de chargement
+    ctx.fillStyle = '#aaa';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('...', drawX, vy + vh / 2);
 
     ctx.restore();
   }
