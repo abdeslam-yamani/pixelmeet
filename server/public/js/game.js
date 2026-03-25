@@ -32,9 +32,13 @@ const Game = (() => {
     canvas = canvasEl;
     ctx = canvas.getContext('2d');
 
-    // Taille du canvas = taille de la carte
-    canvas.width = MAP_WIDTH_PX;
-    canvas.height = MAP_HEIGHT_PX;
+    // Canvas plein écran
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
 
     // Créer la carte
     gameMap = new GameMap();
@@ -42,7 +46,6 @@ const Game = (() => {
     // Écouter les touches
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      // Empêcher le scroll de la page avec les flèches
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -201,11 +204,17 @@ const Game = (() => {
       }
     }
 
-    // Caméra (pour le futur, pas de scroll pour l'instant)
-    // cameraX = localPlayer.x - canvas.width / 2;
-    // cameraY = localPlayer.y - canvas.height / 2;
-    // cameraX = Math.max(0, Math.min(gameMap.width - canvas.width, cameraX));
-    // cameraY = Math.max(0, Math.min(gameMap.height - canvas.height, cameraY));
+    // Caméra suit le joueur local
+    cameraX = localPlayer.x - canvas.width / 2;
+    cameraY = localPlayer.y - canvas.height / 2;
+    cameraX = Math.max(0, Math.min(gameMap.width - canvas.width, cameraX));
+    cameraY = Math.max(0, Math.min(gameMap.height - canvas.height, cameraY));
+
+    // Mise à jour zone HUD
+    const hudZone = document.getElementById('hud-zone');
+    if (hudZone && gameMap) {
+      hudZone.textContent = gameMap.getZoneName(localPlayer.x, localPlayer.y);
+    }
   }
 
   /**
@@ -218,7 +227,7 @@ const Game = (() => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // Dessiner la carte
-    gameMap.render(ctx, cameraX, cameraY);
+    gameMap.render(ctx, cameraX, cameraY, canvas.width, canvas.height);
 
     // Dessiner la zone de proximité du joueur local (cercle semi-transparent)
     if (localPlayer && typeof Proximity !== 'undefined') {

@@ -20,8 +20,8 @@ const path = require('path');
 const PORT = process.env.PORT || 3000;
 const INTERNAL_HTTPS_PORT = 8443; // Interne, le mux redirige TLS ici
 const COTURN_PORT = 3478; // coturn TCP interne
-const MAP_WIDTH = 800;
-const MAP_HEIGHT = 600;
+const MAP_WIDTH = 1920;
+const MAP_HEIGHT = 1280;
 
 // Palette de couleurs pixel-art pour les joueurs
 const COLORS = [
@@ -120,9 +120,10 @@ let playerCounter = 0;
  * Évite les bords (marge de 100px)
  */
 function randomSpawnPosition() {
+  // Spawn dans le Hall d'entrée (cols 24-30, rows 2-3 à 32px/tile)
   return {
-    x: Math.floor(Math.random() * 500) + 150, // 150-650
-    y: Math.floor(Math.random() * 300) + 150, // 150-450
+    x: Math.floor(Math.random() * 6 * 32) + 24 * 32,  // 768-960
+    y: Math.floor(Math.random() * 2 * 32) + 2 * 32,   // 64-128
   };
 }
 
