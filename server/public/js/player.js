@@ -270,10 +270,10 @@ class Player {
    */
   _renderVideo(ctx, drawX, drawY) {
     const isLocal = this.isLocal;
-    const vw = isLocal ? 100 : 120;
-    const vh = isLocal ? 75 : 90;
+    const vw = isLocal ? 144 : 160;
+    const vh = isLocal ? 81 : 90;
     const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 20;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22;
 
     ctx.save();
     ctx.globalAlpha = this.videoOpacity;
@@ -316,10 +316,10 @@ class Player {
    * Dessine un placeholder vidéo (connexion en cours)
    */
   _renderVideoPlaceholder(ctx, drawX, drawY) {
-    const vw = this.isLocal ? 100 : 120;
-    const vh = this.isLocal ? 75 : 90;
+    const vw = this.isLocal ? 144 : 160;
+    const vh = this.isLocal ? 81 : 90;
     const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 20;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22;
 
     ctx.save();
     ctx.globalAlpha = (this.videoOpacity || 0.5) * 0.6;
