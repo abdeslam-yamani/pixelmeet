@@ -226,13 +226,7 @@ const Debug = (() => {
     }
   }, 5000);
 
-  // Auto-show on load after 3s
-  setTimeout(() => {
-    if (!panel) createPanel();
-    visible = true;
-    panel.style.display = 'block';
-    console.log('[DEBUG] Panneau de debug activé (F2 pour toggle)');
-  }, 3000);
+  // Debug panel hidden by default — press F2 to toggle
 
   return { toggle, getLogs: () => logs };
 })();
