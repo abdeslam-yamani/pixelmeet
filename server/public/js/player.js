@@ -51,6 +51,10 @@ class Player {
     this.videoOpacity = 0;
     this.audioVolume = 0;
 
+    // Offset de la bulle vidéo (calculé par game.js pour éviter les superpositions)
+    this.videoOffsetX = 0;
+    this.videoOffsetY = 0;
+
     // Couleur éclaircie pour la tête
     this.headColor = this._lightenColor(this.color, 40);
   }
@@ -272,8 +276,8 @@ class Player {
     const isLocal = this.isLocal;
     const vw = isLocal ? 144 : 160;
     const vh = isLocal ? 81 : 90;
-    const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22;
+    const vx = drawX - vw / 2 + this.videoOffsetX;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22 + this.videoOffsetY;
 
     ctx.save();
     ctx.globalAlpha = this.videoOpacity;
@@ -318,8 +322,8 @@ class Player {
   _renderVideoPlaceholder(ctx, drawX, drawY) {
     const vw = this.isLocal ? 144 : 160;
     const vh = this.isLocal ? 81 : 90;
-    const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22;
+    const vx = drawX - vw / 2 + this.videoOffsetX;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 22 + this.videoOffsetY;
 
     ctx.save();
     ctx.globalAlpha = (this.videoOpacity || 0.5) * 0.6;

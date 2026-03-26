@@ -172,6 +172,88 @@ const Game = (() => {
     requestAnimationFrame(gameLoop);
   }
 
+  // ── Layout intelligent des bulles vidéo ───────────────────
+  // Répartit les bulles côte à côte quand les joueurs sont proches
+  // pour éviter que les vidéos se superposent.
+  const BUBBLE_W = 166; // max largeur bulle (160 + 6 border)
+  const BUBBLE_H = 96;  // max hauteur bulle (90 + 6 border)
+  const BUBBLE_GAP = 6; // espacement entre bulles
+
+  function layoutVideoBubbles() {
+    // Collecter tous les joueurs avec vidéo active
+    const withVideo = [];
+    if (localPlayer && localPlayer.showVideo) withVideo.push(localPlayer);
+    for (const id in remotePlayers) {
+      if (remotePlayers[id].showVideo) withVideo.push(remotePlayers[id]);
+    }
+
+    // Reset tous les offsets
+    withVideo.forEach(p => { p.videoOffsetX = 0; p.videoOffsetY = 0; });
+
+    if (withVideo.length < 2) return;
+
+    // Regrouper les joueurs proches en clusters
+    // (distance < BUBBLE_W → leurs bulles vont se chevaucher)
+    const CLUSTER_DIST = BUBBLE_W + 20;
+    const visited = new Set();
+    const clusters = [];
+
+    for (let i = 0; i < withVideo.length; i++) {
+      if (visited.has(i)) continue;
+      const cluster = [i];
+      visited.add(i);
+      // BFS pour trouver tous les joueurs proches
+      const queue = [i];
+      while (queue.length > 0) {
+        const ci = queue.shift();
+        for (let j = 0; j < withVideo.length; j++) {
+          if (visited.has(j)) continue;
+          const dx = withVideo[ci].x - withVideo[j].x;
+          const dy = withVideo[ci].y - withVideo[j].y;
+          if (Math.sqrt(dx * dx + dy * dy) < CLUSTER_DIST) {
+            cluster.push(j);
+            visited.add(j);
+            queue.push(j);
+          }
+        }
+      }
+      if (cluster.length > 1) clusters.push(cluster);
+    }
+
+    // Pour chaque cluster, disposer les bulles en éventail horizontal
+    for (const cluster of clusters) {
+      const players = cluster.map(i => withVideo[i]);
+      // Trier par position X (gauche → droite)
+      players.sort((a, b) => a.x - b.x);
+
+      const n = players.length;
+      const totalWidth = n * BUBBLE_W + (n - 1) * BUBBLE_GAP;
+
+      // Calculer le centre du groupe
+      let cx = 0, cy = 0;
+      players.forEach(p => { cx += p.x; cy += p.y; });
+      cx /= n; cy /= n;
+
+      for (let i = 0; i < n; i++) {
+        // Position souhaitée de la bulle i dans la rangée
+        const slotX = -totalWidth / 2 + i * (BUBBLE_W + BUBBLE_GAP) + BUBBLE_W / 2;
+        // Offset = position souhaitée - position actuelle par rapport au centre
+        players[i].videoOffsetX = slotX - (players[i].x - cx);
+
+        // Si plus de 3 joueurs, empiler sur 2 rangées
+        if (n > 3) {
+          const row = Math.floor(i / 3);
+          const colInRow = i % 3;
+          const inThisRow = Math.min(3, n - row * 3);
+          const rowWidth = inThisRow * BUBBLE_W + (inThisRow - 1) * BUBBLE_GAP;
+          const rx = -rowWidth / 2 + colInRow * (BUBBLE_W + BUBBLE_GAP) + BUBBLE_W / 2;
+          players[i].videoOffsetX = rx - (players[i].x - cx);
+          players[i].videoOffsetY = -row * (BUBBLE_H + BUBBLE_GAP);
+        }
+      }
+    }
+  }
+
   /**
    * Mise à jour de la logique
    */
@@ -257,6 +339,9 @@ const Game = (() => {
     // Activer le lissage pour le rendu des joueurs et vidéos
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+
+    // ── Calcul du layout des bulles vidéo (éviter superpositions) ──
+    layoutVideoBubbles();
 
     // Dessiner les joueurs distants (en premier, pour que le local soit au-dessus)
     for (const id in remotePlayers) {
