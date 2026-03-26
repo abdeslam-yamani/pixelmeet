@@ -226,6 +226,9 @@ const Game = (() => {
     // Effacer le canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    // Rendu carte avec pixels nets (pas de lissage pour les tiles)
+    ctx.imageSmoothingEnabled = false;
+
     // Dessiner la carte
     gameMap.render(ctx, cameraX, cameraY, canvas.width, canvas.height);
 
@@ -250,6 +253,10 @@ const Game = (() => {
       ctx.stroke();
       ctx.restore();
     }
+
+    // Activer le lissage pour le rendu des joueurs et vidéos
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     // Dessiner les joueurs distants (en premier, pour que le local soit au-dessus)
     for (const id in remotePlayers) {
