@@ -17,11 +17,15 @@ const Media = (() => {
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 160 },
-          height: { ideal: 120 },
-          frameRate: { ideal: 15 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30 },
         },
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
       console.log('[MEDIA] Caméra + micro activés');
       return localStream;

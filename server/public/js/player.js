@@ -247,7 +247,7 @@ class Player {
    * Dessine le pseudo du joueur
    */
   _renderName(ctx, x, y) {
-    ctx.font = '10px "Courier New", monospace';
+    ctx.font = 'bold 11px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
 
@@ -270,33 +270,42 @@ class Player {
    */
   _renderVideo(ctx, drawX, drawY) {
     const isLocal = this.isLocal;
-    const vw = isLocal ? 48 : 64;
-    const vh = isLocal ? 36 : 48;
+    const vw = isLocal ? 100 : 120;
+    const vh = isLocal ? 75 : 90;
     const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 16;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 20;
 
     ctx.save();
     ctx.globalAlpha = this.videoOpacity;
 
+    // Ombre portée
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    this._roundRect(ctx, vx - 1, vy + 1, vw + 6, vh + 6, 8);
+    ctx.fill();
+
     // Cadre
     const borderColor = isLocal ? '#4ECDC4' : '#ffffff';
     ctx.fillStyle = borderColor;
-    this._roundRect(ctx, vx - 2, vy - 2, vw + 4, vh + 4, 6);
+    this._roundRect(ctx, vx - 3, vy - 3, vw + 6, vh + 6, 8);
     ctx.fill();
 
     // Clip et dessiner la vidéo
     ctx.beginPath();
-    this._roundRect(ctx, vx, vy, vw, vh, 4);
+    this._roundRect(ctx, vx, vy, vw, vh, 6);
     ctx.clip();
 
     if (isLocal) {
       // Miroir horizontal pour la vidéo locale
       ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.translate(vx + vw, vy);
       ctx.scale(-1, 1);
       ctx.drawImage(this.videoEl, 0, 0, vw, vh);
       ctx.restore();
     } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(this.videoEl, vx, vy, vw, vh);
     }
 
@@ -307,22 +316,22 @@ class Player {
    * Dessine un placeholder vidéo (connexion en cours)
    */
   _renderVideoPlaceholder(ctx, drawX, drawY) {
-    const vw = this.isLocal ? 48 : 64;
-    const vh = this.isLocal ? 36 : 48;
+    const vw = this.isLocal ? 100 : 120;
+    const vh = this.isLocal ? 75 : 90;
     const vx = drawX - vw / 2;
-    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 16;
+    const vy = drawY - SPRITE_HEIGHT / 2 - HEAD_SIZE - vh - 20;
 
     ctx.save();
     ctx.globalAlpha = (this.videoOpacity || 0.5) * 0.6;
 
     // Cadre
     ctx.fillStyle = '#555';
-    this._roundRect(ctx, vx - 2, vy - 2, vw + 4, vh + 4, 6);
+    this._roundRect(ctx, vx - 3, vy - 3, vw + 6, vh + 6, 8);
     ctx.fill();
 
     // Fond sombre
     ctx.fillStyle = '#222';
-    this._roundRect(ctx, vx, vy, vw, vh, 4);
+    this._roundRect(ctx, vx, vy, vw, vh, 6);
     ctx.fill();
 
     // Indicateur de chargement
