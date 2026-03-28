@@ -324,6 +324,27 @@ class GameMap {
     return true;
   }
 
+  /**
+   * Trouve la position walkable la plus proche de (x, y)
+   * Recherche en spirale si la position initiale est dans un mur
+   */
+  findNearestWalkable(x, y) {
+    if (this.isWalkable(x, y)) return { x, y };
+    // Recherche en spirale (pas de 4px, rayon max 320px = 10 tiles)
+    for (let radius = 4; radius <= 320; radius += 4) {
+      for (let angle = 0; angle < 360; angle += 15) {
+        const rad = angle * Math.PI / 180;
+        const nx = x + Math.cos(rad) * radius;
+        const ny = y + Math.sin(rad) * radius;
+        if (nx > 0 && ny > 0 && nx < this.width && ny < this.height && this.isWalkable(nx, ny)) {
+          return { x: nx, y: ny };
+        }
+      }
+    }
+    // Fallback : centre de la carte
+    return { x: this.width / 2, y: this.height / 2 };
+  }
+
   _buildCache() {
     const offscreen = document.createElement('canvas');
     offscreen.width = this.width;
