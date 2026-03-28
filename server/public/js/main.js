@@ -32,6 +32,10 @@
     // Initialiser le canvas et le jeu
     Game.init(canvas);
 
+    // Initialiser le chat et le partage d'écran
+    if (typeof Chat !== 'undefined') Chat.init();
+    if (typeof ScreenShare !== 'undefined') ScreenShare.init();
+
     // Se connecter au serveur
     Network.connect({
       onInit: handleInit,
@@ -40,6 +44,8 @@
       onPlayerLeft: handlePlayerLeft,
       onPlayerNamed: handlePlayerNamed,
       onPeerRegistered: handlePeerRegistered,
+      onChatMessage: handleChatMessage,
+      onScreenShareState: handleScreenShareState,
     });
   }
 
@@ -130,6 +136,11 @@
     if (playerData.peerId && typeof WebRTC !== 'undefined' && WebRTC.registerPeer) {
       WebRTC.registerPeer(playerData.id, playerData.peerId);
     }
+
+    // Message système dans le chat
+    if (typeof Chat !== 'undefined') {
+      Chat.addSystemMessage(`${playerData.name || 'Joueur'} a rejoint`);
+    }
   }
 
   /**
@@ -143,11 +154,20 @@
    * Un joueur est parti
    */
   function handlePlayerLeft(data) {
+    // Récupérer le nom avant suppression
+    const remotePlayers = Game.getRemotePlayers();
+    const playerName = remotePlayers[data.id] ? remotePlayers[data.id].name : 'Joueur';
+
     Game.removeRemotePlayer(data.id);
 
     // Nettoyer la connexion WebRTC
     if (typeof WebRTC !== 'undefined' && WebRTC.disconnectPeer) {
       WebRTC.disconnectPeer(data.id);
+    }
+
+    // Message système dans le chat
+    if (typeof Chat !== 'undefined') {
+      Chat.addSystemMessage(`${playerName} a quitté`);
     }
   }
 
@@ -156,6 +176,24 @@
    */
   function handlePlayerNamed(data) {
     Game.renamePlayer(data.id, data.name);
+  }
+
+  /**
+   * Message de chat reçu
+   */
+  function handleChatMessage(data) {
+    if (typeof Chat !== 'undefined') {
+      Chat.receiveMessage(data);
+    }
+  }
+
+  /**
+   * État de partage d'écran reçu
+   */
+  function handleScreenShareState(data) {
+    if (typeof ScreenShare !== 'undefined') {
+      ScreenShare.handleRemoteScreenShareState(data);
+    }
   }
 
   /**
@@ -209,6 +247,28 @@
       const localPlayer = Game.getLocalPlayer();
       if (localPlayer) {
         localPlayer.showVideo = camEnabled && !!localPlayer.videoEl;
+      }
+    });
+  }
+
+  // ── Contrôle partage d'écran ──────────────────────────────
+  const btnScreen = document.getElementById('btn-screen');
+  if (btnScreen) {
+    btnScreen.addEventListener('click', async () => {
+      if (typeof ScreenShare === 'undefined') return;
+
+      if (ScreenShare.isSharingScreen()) {
+        ScreenShare.stopSharing();
+        btnScreen.classList.remove('sharing');
+        btnScreen.classList.add('active');
+        btnScreen.textContent = '🖥';
+      } else {
+        const started = await ScreenShare.startSharing();
+        if (started) {
+          btnScreen.classList.add('sharing');
+          btnScreen.classList.remove('active');
+          btnScreen.textContent = '🖥✓';
+        }
       }
     });
   }

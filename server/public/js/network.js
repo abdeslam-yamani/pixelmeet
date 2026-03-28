@@ -19,6 +19,8 @@ const Network = (() => {
     onPlayerLeft: null,
     onPlayerNamed: null,
     onPeerRegistered: null,
+    onChatMessage: null,
+    onScreenShareState: null,
   };
 
   /**
@@ -74,6 +76,16 @@ const Network = (() => {
       console.log('[NETWORK] Peer enregistré:', data.id, '→', data.peerId);
       if (callbacks.onPeerRegistered) callbacks.onPeerRegistered(data);
     });
+
+    // ── Message de chat reçu ──
+    socket.on('chat:message', (data) => {
+      if (callbacks.onChatMessage) callbacks.onChatMessage(data);
+    });
+
+    // ── État de partage d'écran ──
+    socket.on('screenshare:state', (data) => {
+      if (callbacks.onScreenShareState) callbacks.onScreenShareState(data);
+    });
   }
 
   /**
@@ -119,6 +131,26 @@ const Network = (() => {
   }
 
   /**
+   * Envoie un message de chat
+   * @param {string} text
+   */
+  function sendChatMessage(text) {
+    if (socket && socket.connected) {
+      socket.emit('chat:message', { text });
+    }
+  }
+
+  /**
+   * Envoie l'état du partage d'écran
+   * @param {boolean} sharing
+   */
+  function sendScreenShareState(sharing) {
+    if (socket && socket.connected) {
+      socket.emit('screenshare:state', { sharing });
+    }
+  }
+
+  /**
    * Retourne le socket (pour usage avancé)
    */
   function getSocket() {
@@ -131,6 +163,8 @@ const Network = (() => {
     sendPosition,
     sendName,
     registerPeer,
+    sendChatMessage,
+    sendScreenShareState,
     getMyId,
     getSocket,
   };

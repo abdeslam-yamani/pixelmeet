@@ -32,10 +32,28 @@
       <div id="hud-pseudo"></div>
     </div>
 
-    <!-- Contrôles média (activés en partie 3/4) -->
+    <!-- Contrôles média -->
     <div id="media-controls" style="display: none;">
       <button id="btn-mic" class="media-btn active" title="Micro">🎤</button>
       <button id="btn-cam" class="media-btn active" title="Caméra">📷</button>
+      <button id="btn-screen" class="media-btn active" title="Partage d'écran">🖥</button>
+    </div>
+
+    <!-- Chat -->
+    <button id="chat-toggle" title="Chat (Entrée)">💬<span id="chat-badge" style="display:none;">0</span></button>
+    <div id="chat-panel">
+      <div id="chat-header">Chat</div>
+      <div id="chat-messages"></div>
+      <input type="text" id="chat-input" placeholder="Tapez un message... (Entrée)" maxlength="500" autocomplete="off">
+    </div>
+
+    <!-- Overlay partage d'écran -->
+    <div id="screenshare-overlay">
+      <div id="screenshare-header">
+        <span id="screenshare-name">Partage d'écran</span>
+        <button id="screenshare-close">✕</button>
+      </div>
+      <video id="screenshare-video" autoplay playsinline></video>
     </div>
   </div>
 
@@ -46,6 +64,8 @@
   <script src="js/map.js"></script>
   <script src="js/player.js"></script>
   <script src="js/media.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/screenshare.js"></script>
   <script src="js/webrtc.js"></script>
   <script src="js/proximity.js"></script>
   <script src="js/network.js"></script>

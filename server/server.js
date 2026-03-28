@@ -214,6 +214,40 @@ io.on('connection', (socket) => {
   });
 
   /**
+   * Event: chat:message
+   * Le joueur envoie un message dans le chat
+   */
+  socket.on('chat:message', (data) => {
+    if (!players[socket.id]) return;
+    if (data.text && typeof data.text === 'string') {
+      const text = data.text.substring(0, 500); // Limite 500 caractères
+      console.log(`[CHAT] ${players[socket.id].name}: ${text}`);
+
+      // Broadcaster à tous les autres joueurs
+      socket.broadcast.emit('chat:message', {
+        id: socket.id,
+        name: players[socket.id].name,
+        text: text,
+      });
+    }
+  });
+
+  /**
+   * Event: screenshare:state
+   * Le joueur démarre ou arrête le partage d'écran
+   */
+  socket.on('screenshare:state', (data) => {
+    if (!players[socket.id]) return;
+    console.log(`[SCREENSHARE] ${players[socket.id].name} ${data.sharing ? 'partage son écran' : 'a arrêté le partage'}`);
+
+    socket.broadcast.emit('screenshare:state', {
+      id: socket.id,
+      name: players[socket.id].name,
+      sharing: !!data.sharing,
+    });
+  });
+
+  /**
    * Event: peer:register
    * Le client communique son PeerJS ID pour les connexions WebRTC
    */

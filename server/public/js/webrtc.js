@@ -55,6 +55,14 @@ const WebRTC = (() => {
 
     // ── Appel entrant ──
     peer.on('call', (call) => {
+      // Vérifier si c'est un appel de screen share
+      if (call.metadata && call.metadata.type === 'screenshare') {
+        console.log('[WEBRTC] 🖥 Screen share ENTRANT de peerId:', call.peer);
+        if (typeof ScreenShare !== 'undefined' && ScreenShare.handleIncomingScreenShare) {
+          ScreenShare.handleIncomingScreenShare(call);
+        }
+        return;
+      }
       console.log('[WEBRTC] 📞 Appel ENTRANT de peerId:', call.peer);
       handleIncomingCall(call);
     });
@@ -290,6 +298,11 @@ const WebRTC = (() => {
     }
 
     console.log('[WEBRTC] ✓ Connexion complète avec', playerId);
+
+    // Notifier le module de screen share
+    if (typeof ScreenShare !== 'undefined' && ScreenShare.onPeerConnected) {
+      ScreenShare.onPeerConnected(playerId, peerConnections[playerId].peerId);
+    }
   }
 
   // ── Register / Disconnect ──────────────────────────────────
@@ -414,6 +427,7 @@ const WebRTC = (() => {
     };
   }
 
+  function _getPeer() { return peer; }
   function getPeerConnections() { return peerConnections; }
   function getRemoteStream(pid) { return peerConnections[pid]?.remoteStream || null; }
   function getAudioElement(pid) { return peerConnections[pid]?.audioEl || null; }
@@ -433,6 +447,7 @@ const WebRTC = (() => {
     findPlayerByPeerId,
     getPeerState,
     testSignaling,
+    _getPeer,
   };
 })();
 
