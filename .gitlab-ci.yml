@@ -30,5 +30,3 @@ deploy:
         sleep 3 &&
         tail -5 /tmp/pixelmeet.log
       "
-  tags:
-    - docker
