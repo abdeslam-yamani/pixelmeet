@@ -79,12 +79,22 @@ const Network = (() => {
 
     // ── Message de chat reçu ──
     socket.on('chat:message', (data) => {
-      if (callbacks.onChatMessage) callbacks.onChatMessage(data);
+      console.log('[NETWORK] chat:message reçu:', JSON.stringify(data));
+      if (callbacks.onChatMessage) {
+        callbacks.onChatMessage(data);
+      } else {
+        console.warn('[NETWORK] Pas de callback onChatMessage enregistré!');
+      }
     });
 
     // ── État de partage d'écran ──
     socket.on('screenshare:state', (data) => {
-      if (callbacks.onScreenShareState) callbacks.onScreenShareState(data);
+      console.log('[NETWORK] screenshare:state reçu:', JSON.stringify(data));
+      if (callbacks.onScreenShareState) {
+        callbacks.onScreenShareState(data);
+      } else {
+        console.warn('[NETWORK] Pas de callback onScreenShareState enregistré!');
+      }
     });
   }
 
@@ -136,7 +146,10 @@ const Network = (() => {
    */
   function sendChatMessage(text) {
     if (socket && socket.connected) {
+      console.log('[NETWORK] Émission chat:message, text:', text.substring(0, 50));
       socket.emit('chat:message', { text });
+    } else {
+      console.error('[NETWORK] Impossible d\'envoyer chat:message — socket:', !!socket, 'connected:', socket ? socket.connected : false);
     }
   }
 
@@ -146,7 +159,10 @@ const Network = (() => {
    */
   function sendScreenShareState(sharing) {
     if (socket && socket.connected) {
+      console.log('[NETWORK] Émission screenshare:state, sharing:', sharing);
       socket.emit('screenshare:state', { sharing });
+    } else {
+      console.error('[NETWORK] Impossible d\'envoyer screenshare:state — socket:', !!socket, 'connected:', socket ? socket.connected : false);
     }
   }
 

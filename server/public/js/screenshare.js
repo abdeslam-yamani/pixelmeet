@@ -47,12 +47,14 @@ const ScreenShare = (() => {
    * Démarre le partage d'écran local
    */
   async function startSharing() {
+    console.log('[SCREENSHARE] startSharing() appelé, isSharing:', isSharing);
     if (isSharing) {
       stopSharing();
       return;
     }
 
     try {
+      console.log('[SCREENSHARE] Appel getDisplayMedia...');
       screenStream = await navigator.mediaDevices.getDisplayMedia({
         video: {
           cursor: 'always',
@@ -76,11 +78,12 @@ const ScreenShare = (() => {
       Network.sendScreenShareState(true);
 
       // Envoyer le flux aux peers connectés
+      console.log('[SCREENSHARE] Envoi stream aux peers connectés...');
       sendStreamToPeers();
 
       return true;
     } catch (err) {
-      console.warn('[SCREENSHARE] Erreur ou annulé:', err.message);
+      console.error('[SCREENSHARE] Erreur ou annulé:', err.message, err.name);
       isSharing = false;
       screenStream = null;
       return false;
@@ -111,25 +114,41 @@ const ScreenShare = (() => {
    * On utilise un appel PeerJS séparé avec metadata pour identifier le screen share
    */
   function sendStreamToPeers() {
-    if (!screenStream) return;
+    if (!screenStream) {
+      console.warn('[SCREENSHARE] sendStreamToPeers: pas de screenStream');
+      return;
+    }
 
     const peerConnections = WebRTC.getPeerConnections();
+    const peerIds = Object.keys(peerConnections);
+    console.log('[SCREENSHARE] sendStreamToPeers: nombre de peers:', peerIds.length);
+
+    let sentCount = 0;
     for (const playerId in peerConnections) {
       const conn = peerConnections[playerId];
+      console.log('[SCREENSHARE] Peer', playerId, '— remoteStream:', !!conn.remoteStream, 'peerId:', conn.peerId || 'null');
       if (conn.remoteStream && conn.peerId) {
         sendScreenToPeer(playerId, conn.peerId);
+        sentCount++;
       }
     }
+    console.log('[SCREENSHARE] Stream envoyé à', sentCount, 'peer(s)');
   }
 
   /**
    * Envoie le screen share à un peer spécifique
    */
   function sendScreenToPeer(playerId, peerId) {
-    if (!screenStream || !WebRTC._getPeer) return;
+    if (!screenStream || !WebRTC._getPeer) {
+      console.warn('[SCREENSHARE] sendScreenToPeer: screenStream ou _getPeer manquant');
+      return;
+    }
 
     const peer = WebRTC._getPeer();
-    if (!peer || !peer.open) return;
+    if (!peer || !peer.open) {
+      console.warn('[SCREENSHARE] sendScreenToPeer: peer null ou pas open — peer:', !!peer, 'open:', peer ? peer.open : false);
+      return;
+    }
 
     console.log('[SCREENSHARE] Envoi screen à', playerId);
     const call = peer.call(peerId, screenStream, { metadata: { type: 'screenshare' } });
@@ -166,7 +185,7 @@ const ScreenShare = (() => {
     const callerPeerId = call.peer;
     const playerId = WebRTC.findPlayerByPeerId(callerPeerId);
 
-    call.answer(); // Pas besoin d'envoyer de stream en retour
+    call.answer(new MediaStream()); // Stream vide requis par PeerJS pour établir la connexion
 
     call.on('stream', (stream) => {
       console.log('[SCREENSHARE] Screen stream reçu de', playerId || callerPeerId);
@@ -204,6 +223,7 @@ const ScreenShare = (() => {
    * Un joueur distant a changé son état de partage
    */
   function handleRemoteScreenShareState(data) {
+    console.log('[SCREENSHARE] handleRemoteScreenShareState:', JSON.stringify(data));
     if (data.sharing) {
       Chat.addSystemMessage(`${data.name} partage son écran`);
     } else {

@@ -76,8 +76,13 @@ const peerServer = ExpressPeerServer(server, {
 });
 app.use('/peerjs', peerServer);
 
-// Servir les fichiers statiques depuis le dossier public/
-app.use(express.static(path.join(__dirname, 'public')));
+// Servir les fichiers statiques depuis le dossier public/ (no-cache pour éviter les fichiers périmés)
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: false,
+  setHeaders: (res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  },
+}));
 
 // Middleware JSON pour les logs
 app.use(express.json());
@@ -218,17 +223,24 @@ io.on('connection', (socket) => {
    * Le joueur envoie un message dans le chat
    */
   socket.on('chat:message', (data) => {
-    if (!players[socket.id]) return;
+    console.log(`[CHAT] Reçu chat:message de ${socket.id}:`, JSON.stringify(data));
+    if (!players[socket.id]) {
+      console.warn(`[CHAT] Joueur ${socket.id} introuvable dans players — message ignoré`);
+      return;
+    }
     if (data.text && typeof data.text === 'string') {
-      const text = data.text.substring(0, 500); // Limite 500 caractères
+      const text = data.text.substring(0, 500);
       console.log(`[CHAT] ${players[socket.id].name}: ${text}`);
 
-      // Broadcaster à tous les autres joueurs
-      socket.broadcast.emit('chat:message', {
+      const payload = {
         id: socket.id,
         name: players[socket.id].name,
         text: text,
-      });
+      };
+      console.log(`[CHAT] Broadcast chat:message à tous sauf ${socket.id}:`, JSON.stringify(payload));
+      socket.broadcast.emit('chat:message', payload);
+    } else {
+      console.warn(`[CHAT] Données invalides — data.text:`, typeof data.text, data.text);
     }
   });
 
@@ -237,14 +249,20 @@ io.on('connection', (socket) => {
    * Le joueur démarre ou arrête le partage d'écran
    */
   socket.on('screenshare:state', (data) => {
-    if (!players[socket.id]) return;
+    console.log(`[SCREENSHARE] Reçu screenshare:state de ${socket.id}:`, JSON.stringify(data));
+    if (!players[socket.id]) {
+      console.warn(`[SCREENSHARE] Joueur ${socket.id} introuvable dans players — état ignoré`);
+      return;
+    }
     console.log(`[SCREENSHARE] ${players[socket.id].name} ${data.sharing ? 'partage son écran' : 'a arrêté le partage'}`);
 
-    socket.broadcast.emit('screenshare:state', {
+    const payload = {
       id: socket.id,
       name: players[socket.id].name,
       sharing: !!data.sharing,
-    });
+    };
+    console.log(`[SCREENSHARE] Broadcast screenshare:state:`, JSON.stringify(payload));
+    socket.broadcast.emit('screenshare:state', payload);
   });
 
   /**

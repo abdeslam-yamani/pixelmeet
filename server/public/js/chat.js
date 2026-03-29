@@ -30,7 +30,7 @@ const Chat = (() => {
     chatBadge = document.getElementById('chat-badge');
 
     if (!chatPanel || !chatInput || !chatToggle) {
-      console.warn('[CHAT] Éléments DOM manquants');
+      console.error('[CHAT] Éléments DOM manquants — chatPanel:', !!chatPanel, 'chatInput:', !!chatInput, 'chatToggle:', !!chatToggle, 'chatMessages:', !!chatMessages);
       return;
     }
 
@@ -99,9 +99,18 @@ const Chat = (() => {
    * Envoie un message via le réseau
    */
   function sendMessage(text) {
-    if (!text || text.length > 500) return;
+    if (!text || text.length > 500) {
+      console.warn('[CHAT] Message ignoré (vide ou trop long):', text ? text.length : 'vide');
+      return;
+    }
 
-    Network.sendChatMessage(text);
+    console.log('[CHAT] Envoi message:', text.substring(0, 50));
+    try {
+      Network.sendChatMessage(text);
+      console.log('[CHAT] Message envoyé via Network.sendChatMessage OK');
+    } catch (err) {
+      console.error('[CHAT] Erreur envoi message:', err.message);
+    }
 
     // Afficher localement
     const localPlayer = Game.getLocalPlayer();
@@ -118,6 +127,7 @@ const Chat = (() => {
    * Reçoit un message d'un autre joueur
    */
   function receiveMessage(data) {
+    console.log('[CHAT] Message reçu de', data.name, ':', (data.text || '').substring(0, 50));
     addMessage(data.name, data.text, false);
 
     // Bulle au-dessus du joueur distant
