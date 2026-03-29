@@ -1,0 +1,48 @@
+stages:
+  - deploy
+
+deploy:
+  stage: deploy
+  only:
+    - partie5
+  before_script:
+    - apt-get update && apt-get install -y openssh-client
+    - chmod 400 "$SSH_PRIVATE_KEY_FILE"
+  script:
+    # Créer la structure client/server sur la VM
+    - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
+        mkdir -p ~/pixelmeet/server ~/pixelmeet/client/js ~/pixelmeet/client/css ~/pixelmeet/client/assets
+      "
+
+    # Copier les fichiers du serveur
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
+        server/server.js
+        server/package.json
+        ubuntu@192.168.166.120:~/pixelmeet/server/
+
+    # Copier les fichiers client
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
+        client/index.html
+        ubuntu@192.168.166.120:~/pixelmeet/client/
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
+        client/css/style.css
+        ubuntu@192.168.166.120:~/pixelmeet/client/css/
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
+        client/js/*.js
+        ubuntu@192.168.166.120:~/pixelmeet/client/js/
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no -r
+        client/assets/
+        ubuntu@192.168.166.120:~/pixelmeet/client/
+
+    # Installer les dépendances et redémarrer le serveur
+    - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
+        cd ~/pixelmeet/server &&
+        npm install --omit=dev &&
+        sudo killall -9 node 2>/dev/null;
+        sleep 1 &&
+        sudo rm -f /tmp/pixelmeet.log &&
+        cd ~/pixelmeet/server &&
+        sudo bash -c 'PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &' &&
+        sleep 3 &&
+        sudo tail -5 /tmp/pixelmeet.log
+      "

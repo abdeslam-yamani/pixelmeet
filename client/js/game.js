@@ -43,14 +43,20 @@ const Game = (() => {
     // Créer la carte
     gameMap = new GameMap();
 
-    // Écouter les touches
+    // Écouter les touches (désactivé si le chat est focus)
     window.addEventListener('keydown', (e) => {
+      if (typeof Chat !== 'undefined' && Chat.isChatFocused()) return;
       keys[e.code] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
     });
     window.addEventListener('keyup', (e) => {
+      if (typeof Chat !== 'undefined' && Chat.isChatFocused()) {
+        // Reset toutes les touches quand on quitte le chat
+        for (const k in keys) keys[k] = false;
+        return;
+      }
       keys[e.code] = false;
     });
 
@@ -61,14 +67,19 @@ const Game = (() => {
    * Crée le joueur local
    */
   function createLocalPlayer(data) {
+    // Corriger la position si elle est dans un mur
+    const safePos = gameMap.findNearestWalkable(data.x, data.y);
     localPlayer = new Player({
       id: data.id,
-      x: data.x,
-      y: data.y,
+      x: safePos.x,
+      y: safePos.y,
       color: data.color,
       name: data.name,
       isLocal: true,
     });
+    if (safePos.x !== data.x || safePos.y !== data.y) {
+      console.log('[GAME] Spawn corrigé:', data.x, data.y, '→', safePos.x, safePos.y);
+    }
     console.log('[GAME] Joueur local créé:', localPlayer.name, 'à', localPlayer.x, localPlayer.y);
   }
 
@@ -77,10 +88,11 @@ const Game = (() => {
    */
   function addRemotePlayer(data) {
     if (data.id === localPlayer?.id) return; // Ignorer soi-même
+    const safePos = gameMap.findNearestWalkable(data.x, data.y);
     remotePlayers[data.id] = new Player({
       id: data.id,
-      x: data.x,
-      y: data.y,
+      x: safePos.x,
+      y: safePos.y,
       color: data.color,
       name: data.name || 'Joueur',
       isLocal: false,
@@ -351,6 +363,67 @@ const Game = (() => {
     // Dessiner le joueur local (au-dessus)
     if (localPlayer) {
       localPlayer.render(ctx, cameraX, cameraY);
+    }
+
+    // Dessiner les bulles de chat
+    if (typeof Chat !== 'undefined') {
+      drawChatBubbles(ctx);
+    }
+  }
+
+  /**
+   * Dessine les bulles de chat au-dessus des joueurs
+   */
+  function drawChatBubbles(ctx) {
+    const allPlayers = [];
+    if (localPlayer) allPlayers.push(localPlayer);
+    for (const id in remotePlayers) allPlayers.push(remotePlayers[id]);
+
+    for (const player of allPlayers) {
+      const bubble = Chat.getBubble(player.id);
+      if (!bubble) continue;
+
+      const px = player.x - cameraX;
+      const py = player.y - cameraY;
+
+      // Position au-dessus du joueur (et au-dessus de la bulle vidéo si active)
+      const bubbleY = py - (player.showVideo ? 130 : 45);
+
+      ctx.save();
+      ctx.font = '12px "Courier New", monospace';
+      const textWidth = ctx.measureText(bubble.text).width;
+      const padding = 8;
+      const boxW = textWidth + padding * 2;
+      const boxH = 22;
+      const boxX = px - boxW / 2 + 8;
+      const boxY = bubbleY - boxH;
+
+      // Fond de la bulle
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+      ctx.fill();
+
+      // Bordure
+      ctx.strokeStyle = 'rgba(78, 205, 196, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Petite flèche vers le bas
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(px + 3, boxY + boxH);
+      ctx.lineTo(px + 8, boxY + boxH + 5);
+      ctx.lineTo(px + 13, boxY + boxH);
+      ctx.fill();
+
+      // Texte
+      ctx.fillStyle = '#e0e0e0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(bubble.text, px + 8, boxY + boxH / 2);
+
+      ctx.restore();
     }
   }
 

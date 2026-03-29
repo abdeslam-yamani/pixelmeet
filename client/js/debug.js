@@ -17,7 +17,7 @@ const Debug = (() => {
   const _origWarn = console.warn.bind(console);
   const _origError = console.error.bind(console);
 
-  const WATCHED_PREFIXES = ['[WEBRTC]', '[PROXIMITY]', '[PEER]', '[MEDIA]', '[NETWORK]', '[MAIN]', '[DEBUG]'];
+  const WATCHED_PREFIXES = ['[WEBRTC]', '[PROXIMITY]', '[PEER]', '[MEDIA]', '[NETWORK]', '[MAIN]', '[DEBUG]', '[CHAT]', '[SCREENSHARE]'];
 
   function addLog(level, args) {
     const msg = Array.from(args).map(a => {

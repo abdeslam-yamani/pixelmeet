@@ -76,8 +76,18 @@ const peerServer = ExpressPeerServer(server, {
 });
 app.use('/peerjs', peerServer);
 
-// Servir les fichiers statiques depuis le dossier public/
-app.use(express.static(path.join(__dirname, 'public')));
+// Résoudre le chemin client (../client en local, ./client sur la VM)
+const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
+  ? path.join(__dirname, '..', 'client')
+  : path.join(__dirname, 'client');
+
+// Servir les fichiers statiques depuis le dossier client/ (no-cache pour éviter les fichiers périmés)
+app.use(express.static(clientPath, {
+  etag: false,
+  setHeaders: (res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  },
+}));
 
 // Middleware JSON pour les logs
 app.use(express.json());
@@ -103,7 +113,7 @@ app.get('/debug/logs', (req, res) => {
 
 // Route principale — sert index.html
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.sendFile(path.join(clientPath, 'index.html'));
 });
 
 // ── Stockage des joueurs ───────────────────────────────────
@@ -120,10 +130,11 @@ let playerCounter = 0;
  * Évite les bords (marge de 100px)
  */
 function randomSpawnPosition() {
-  // Spawn dans le Hall d'entrée (cols 24-30, rows 2-3 à 32px/tile)
+  // Spawn dans le Hall d'entrée — positions sûres (éviter comptoir cols 26-28 row 2)
+  // Utiliser row 3 (y=96-128) qui est toujours libre, cols 23-31
   return {
-    x: Math.floor(Math.random() * 6 * 32) + 24 * 32,  // 768-960
-    y: Math.floor(Math.random() * 2 * 32) + 2 * 32,   // 64-128
+    x: Math.floor(Math.random() * 8 * 32) + 23 * 32,  // 736-992
+    y: Math.floor(Math.random() * 1 * 32) + 3 * 32,   // 96-128 (row 3 uniquement)
   };
 }
 
@@ -211,6 +222,53 @@ io.on('connection', (socket) => {
         name: players[socket.id].name,
       });
     }
+  });
+
+  /**
+   * Event: chat:message
+   * Le joueur envoie un message dans le chat
+   */
+  socket.on('chat:message', (data) => {
+    console.log(`[CHAT] Reçu chat:message de ${socket.id}:`, JSON.stringify(data));
+    if (!players[socket.id]) {
+      console.warn(`[CHAT] Joueur ${socket.id} introuvable dans players — message ignoré`);
+      return;
+    }
+    if (data.text && typeof data.text === 'string') {
+      const text = data.text.substring(0, 500);
+      console.log(`[CHAT] ${players[socket.id].name}: ${text}`);
+
+      const payload = {
+        id: socket.id,
+        name: players[socket.id].name,
+        text: text,
+      };
+      console.log(`[CHAT] Broadcast chat:message à tous sauf ${socket.id}:`, JSON.stringify(payload));
+      socket.broadcast.emit('chat:message', payload);
+    } else {
+      console.warn(`[CHAT] Données invalides — data.text:`, typeof data.text, data.text);
+    }
+  });
+
+  /**
+   * Event: screenshare:state
+   * Le joueur démarre ou arrête le partage d'écran
+   */
+  socket.on('screenshare:state', (data) => {
+    console.log(`[SCREENSHARE] Reçu screenshare:state de ${socket.id}:`, JSON.stringify(data));
+    if (!players[socket.id]) {
+      console.warn(`[SCREENSHARE] Joueur ${socket.id} introuvable dans players — état ignoré`);
+      return;
+    }
+    console.log(`[SCREENSHARE] ${players[socket.id].name} ${data.sharing ? 'partage son écran' : 'a arrêté le partage'}`);
+
+    const payload = {
+      id: socket.id,
+      name: players[socket.id].name,
+      sharing: !!data.sharing,
+    };
+    console.log(`[SCREENSHARE] Broadcast screenshare:state:`, JSON.stringify(payload));
+    socket.broadcast.emit('screenshare:state', payload);
   });
 
   /**
