@@ -64,7 +64,6 @@
 │   ├── server.js              # Serveur Node.js
 │   └── package.json
 ├── pixelmeet.conf             # Config nginx
-├── .gitlab-ci.yml             # Pipeline CI/CD
 └── DOCUMENTATION_TECHNIQUE.md # 📖 Documentation technique détaillée
 ```
 
@@ -96,7 +95,7 @@ L'application est déployée sur une **VM OpenStack** (ubuntu@192.168.166.120) :
 
 - **nginx** écoute sur le port 80 en SSL, proxie vers Node.js sur le port 3000
 - **coturn** fournit le relay TURN sur le port 3478 pour traverser les NAT/firewalls
-- **CI/CD GitLab** : push sur `partie5` → déploiement automatique via SSH/SCP
+- CI/CD en cours de mise en place
 
 ## 📖 Documentation technique
 

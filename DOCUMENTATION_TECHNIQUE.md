@@ -14,7 +14,7 @@
 | Visio/audio WebRTC de proximité | P3 | PeerJS, getUserMedia |
 | Bulles vidéo sur les avatars + contrôles | P4 | Canvas vidéo rendering |
 | Chat textuel + partage d'écran | P5 | Socket.IO + getDisplayMedia |
-| CI/CD + architecture nginx | Infra | GitLab CI, nginx reverse proxy |
+| Architecture nginx + déploiement | Infra | nginx reverse proxy, OpenStack VM |
 
 ---
 
@@ -44,7 +44,6 @@ projet-gath-tiw8/
 │   ├── server.js              # Serveur Node.js (Express + Socket.IO + PeerJS)
 │   └── package.json           # Dépendances serveur
 ├── pixelmeet.conf             # Configuration nginx (reverse proxy SSL)
-├── .gitlab-ci.yml             # Pipeline CI/CD
 └── README.md
 ```
 
@@ -342,47 +341,17 @@ Le serveur gère :
 
 ---
 
-## 5. CI/CD — Déploiement Automatique
+## 5. Déploiement
 
-### Pipeline GitLab CI (`.gitlab-ci.yml`)
+L'application est déployée sur une **VM OpenStack** (`ubuntu@192.168.166.120`) :
 
-Le pipeline se déclenche **sur push vers la branche `partie5`** et effectue :
-
-```yaml
-stages:
-  - deploy
-
-deploy:
-  stage: deploy
-  only:
-    - partie5
-  script:
-    # 1. Créer la structure sur la VM
-    - ssh ubuntu@192.168.166.120 "mkdir -p ~/pixelmeet/server ~/pixelmeet/client/js ..."
-
-    # 2. Copier les fichiers via SCP
-    - scp server/server.js server/package.json → VM:~/pixelmeet/server/
-    - scp client/index.html → VM:~/pixelmeet/client/
-    - scp client/css/style.css → VM:~/pixelmeet/client/css/
-    - scp client/js/*.js → VM:~/pixelmeet/client/js/
-    - scp -r client/assets/ → VM:~/pixelmeet/client/
-
-    # 3. Installer dépendances + redémarrer
-    - ssh → cd ~/pixelmeet/server && npm install --omit=dev
-    - ssh → sudo killall -9 node; PORT=80 nohup node server.js &
-```
-
-**Variables CI protégées** :
-- `$SSH_PRIVATE_KEY_FILE` : clé SSH pour accéder à la VM
-
-**Flux de déploiement** :
-```
-git push (branche partie5) → GitLab Runner → SSH + SCP vers la VM → npm install → restart Node.js
-```
+- **nginx** assure la terminaison SSL sur le port 80 et proxie vers Node.js sur le port 3000
+- **coturn** fournit le relay TURN sur le port 3478
+- Le déploiement se fait manuellement via SSH/SCP (CI/CD en cours de mise en place)
 
 ---
 
-## 6. Points Techniques Clés à Retenir pour la Soutenance
+## 6. Points Techniques Clés
 
 ### Pourquoi pas de framework frontend ?
 Le projet utilise du **JavaScript vanilla** avec des **IIFE modules** (`const Module = (() => { ... })()`) pour l'encapsulation. Chaque module exporte une API publique via `window.ModuleName`. C'est un choix délibéré pour :
@@ -416,6 +385,6 @@ Backend         : Node.js 22, Express 4, Socket.IO 4, PeerJS/peer 1
 WebRTC          : PeerJS client (CDN), STUN (Google), TURN (coturn)
 Médias          : getUserMedia (1280×720@30fps), getDisplayMedia (1920×1080@15fps)
 Reverse Proxy   : nginx (SSL termination, WebSocket proxy)
-Déploiement     : OpenStack VM, GitLab CI/CD (SSH + SCP)
+Déploiement     : OpenStack VM, SSH/SCP (CI/CD en cours)
 Versioning      : Git, GitLab Forge Lyon 1
 ```
