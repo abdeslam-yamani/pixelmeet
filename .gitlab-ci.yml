@@ -6,6 +6,7 @@ deploy:
   only:
     - partie5
   before_script:
+    - apt-get update && apt-get install -y openssh-client
     - chmod 400 "$SSH_PRIVATE_KEY_FILE"
   script:
     # Copier les fichiers du serveur (sans écraser les certificats et node_modules)
