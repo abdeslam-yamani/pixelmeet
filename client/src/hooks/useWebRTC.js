@@ -167,6 +167,8 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
       connectionsRef.current[peerId].dataConn?.close();
       delete connectionsRef.current[peerId];
     }
+    // Discard stale GainNode so a fresh one is created on reconnect
+    delete gainNodesRef.current[peerId];
     setActiveConns(Object.keys(connectionsRef.current).length);
   }
 
