@@ -76,8 +76,13 @@ const peerServer = ExpressPeerServer(server, {
 });
 app.use('/peerjs', peerServer);
 
-// Servir les fichiers statiques depuis le dossier public/ (no-cache pour éviter les fichiers périmés)
-app.use(express.static(path.join(__dirname, 'public'), {
+// Résoudre le chemin client (../client en local, ./client sur la VM)
+const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
+  ? path.join(__dirname, '..', 'client')
+  : path.join(__dirname, 'client');
+
+// Servir les fichiers statiques depuis le dossier client/ (no-cache pour éviter les fichiers périmés)
+app.use(express.static(clientPath, {
   etag: false,
   setHeaders: (res) => {
     res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -108,7 +113,7 @@ app.get('/debug/logs', (req, res) => {
 
 // Route principale — sert index.html
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  res.sendFile(path.join(clientPath, 'index.html'));
 });
 
 // ── Stockage des joueurs ───────────────────────────────────
