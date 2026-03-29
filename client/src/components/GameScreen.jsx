@@ -8,6 +8,7 @@ import ChatPanel from './ChatPanel.jsx';
 import MediaControls from './MediaControls.jsx';
 import ScreenShareOverlay from './ScreenShareOverlay.jsx';
 import HUD from './HUD.jsx';
+import DebugPanel from './DebugPanel.jsx';
 import useSocket from '../hooks/useSocket.js';
 import useMedia from '../hooks/useMedia.js';
 import useWebRTC from '../hooks/useWebRTC.js';
@@ -135,6 +136,14 @@ export default function GameScreen({ playerName }) {
           onClose={() => setScreenShare({ active: false, stream: null, name: '' })}
         />
       )}
+
+      {/* Debug panel (F2) */}
+      <DebugPanel
+        socketRef={socketRef}
+        gameStateRef={gameStateRef}
+        media={media}
+        webrtc={webrtc}
+      />
     </div>
   );
 }

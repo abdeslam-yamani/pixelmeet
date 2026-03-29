@@ -36,6 +36,27 @@ export default function useGameEngine({
 
     engine.start();
 
+    // ── Process buffered init if socket received it before engine was ready ──
+    const pending = gameStateRef.current.pendingInit;
+    if (pending) {
+      console.log('[GameEngine] processing buffered init data');
+      const { data, socketId } = pending;
+      engine.createLocalPlayer({
+        id: socketId,
+        name: data.name || 'Joueur',
+        x: data.x,
+        y: data.y,
+        color: data.color,
+      });
+      if (data.players) {
+        Object.entries(data.players).forEach(([id, p]) => {
+          if (id !== socketId) engine.addRemotePlayer({ id, ...p });
+        });
+      }
+      setPlayerCount(1 + Object.keys(engine.remotePlayers).length);
+      delete gameStateRef.current.pendingInit;
+    }
+
     return () => {
       engine.stop();
       gameStateRef.current.engine = null;

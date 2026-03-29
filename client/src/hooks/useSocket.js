@@ -55,8 +55,14 @@ export default function useSocket({
     // ── Init: receive map seed + player list ──
     socket.on('init', (data) => {
       const engine = gameStateRef.current.engine;
-      if (!engine) return;
+      if (!engine) {
+        // Buffer init data — engine not ready yet (race condition)
+        console.warn('[Socket] init received but engine not ready — buffering');
+        gameStateRef.current.pendingInit = { data: { ...data, name: playerName || 'Joueur' }, socketId: socket.id };
+        return;
+      }
 
+      console.log('[Socket] init received, creating local player');
       // Create local player
       engine.createLocalPlayer({
         id: socket.id,
