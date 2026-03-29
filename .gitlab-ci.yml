@@ -1,0 +1,34 @@
+stages:
+  - deploy
+
+deploy:
+  stage: deploy
+  only:
+    - partie5
+  before_script:
+    - chmod 400 "$SSH_PRIVATE_KEY_FILE"
+  script:
+    # Copier les fichiers du serveur (sans écraser les certificats et node_modules)
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
+        server/server.js
+        server/package.json
+        ubuntu@192.168.166.120:~/pixelmeet/
+
+    # Copier les fichiers publics
+    - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no -r
+        server/public/
+        ubuntu@192.168.166.120:~/pixelmeet/
+
+    # Installer les dépendances et redémarrer le serveur
+    - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
+        cd ~/pixelmeet &&
+        npm install --production &&
+        sudo killall -9 node 2>/dev/null;
+        sleep 1 &&
+        cd ~/pixelmeet &&
+        sudo PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &
+        sleep 3 &&
+        tail -5 /tmp/pixelmeet.log
+      "
+  tags:
+    - docker
