@@ -20,7 +20,7 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
     if (!media.mediaReady) return;
 
     const isSecure = window.location.protocol === 'https:';
-    const peerPort = isSecure ? 443 : Number(window.location.port) || 3000;
+    const peerPort = parseInt(window.location.port) || (isSecure ? 443 : 80);
 
     const peer = new Peer(undefined, {
       host: window.location.hostname,
@@ -32,9 +32,9 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
           {
-            urls: 'turn:192.168.166.120:3478',
+            urls: 'turn:' + window.location.hostname + ':' + peerPort + '?transport=tcp',
             username: 'pixelmeet',
-            credential: 'pixelmeet2024',
+            credential: 'pixelmeet123',
           },
         ],
       },
@@ -182,6 +182,7 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
 
         // Adjust video visibility + audio volume
         rp.showVideo = dist < VIDEO_RANGE;
+        rp.videoOpacity = rp.showVideo ? 1.0 : 0;
         const volume = dist < FULL_AUDIO_RANGE ? 1.0
           : Math.max(0, 1 - (dist - FULL_AUDIO_RANGE) / (DISCONNECT_RANGE - FULL_AUDIO_RANGE));
 
@@ -196,6 +197,14 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
     // Also update local player video status
     const hasIncoming = Object.keys(connectionsRef.current).length > 0;
     engine.localPlayer.showVideo = hasIncoming;
+    engine.localPlayer.videoOpacity = hasIncoming ? 1.0 : 0;
+
+    // Apply local stream to local player for self-view
+    if (hasIncoming && !engine.localPlayer.videoEl && media.streamRef.current) {
+      engine.localPlayer.setRemoteStream(media.streamRef.current);
+    } else if (!hasIncoming && engine.localPlayer.videoEl) {
+      engine.localPlayer.clearRemoteStream();
+    }
   }
 
   // ── Audio volume control via GainNode ──

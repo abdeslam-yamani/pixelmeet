@@ -44,12 +44,21 @@ export default function useSocket({
 
   // ── Connect on mount ──
   useEffect(() => {
-    const socket = io({ transports: ['websocket', 'polling'] });
+    console.log('[Socket] creating connection…');
+    const socket = io();   // no options — let socket.io auto-detect (matches old working version)
     socketRef.current = socket;
 
     socket.on('connect', () => {
       console.log('[Socket] connected:', socket.id);
       socket.emit('player:join', { name: playerName || 'Joueur' });
+    });
+
+    socket.on('connect_error', (err) => {
+      console.error('[Socket] connect_error:', err.message);
+    });
+
+    socket.on('disconnect', (reason) => {
+      console.warn('[Socket] disconnected:', reason);
     });
 
     // ── Init: receive map seed + player list ──
@@ -112,6 +121,12 @@ export default function useSocket({
       }
     });
 
+    // ── Player renamed ──
+    socket.on('player:named', (data) => {
+      const engine = gameStateRef.current.engine;
+      if (engine) engine.renamePlayer(data.id, data.name);
+    });
+
     // ── Chat message ──
     socket.on('chat:message', (data) => {
       const engine = gameStateRef.current.engine;
@@ -138,9 +153,7 @@ export default function useSocket({
 
     // ── Screen share stopped ──
     socket.on('screen:stopped', (data) => {
-      setScreenShare(prev =>
-        prev.peerId === data.peerId ? { active: false, stream: null, name: '' } : prev
-      );
+      setScreenShare({ active: false, stream: null, name: '' });
     });
 
     // ── Reconnect handling ──

@@ -30,7 +30,8 @@ export default class GameEngine {
 
     this._resizeCanvas();
     this._bindInput();
-    window.addEventListener('resize', () => this._resizeCanvas());
+    this._onResize = () => this._resizeCanvas();
+    window.addEventListener('resize', this._onResize);
   }
 
   _resizeCanvas() {
@@ -39,18 +40,20 @@ export default class GameEngine {
   }
 
   _bindInput() {
-    window.addEventListener('keydown', (e) => {
+    this._onKeyDown = (e) => {
       if (this.chatInputFocused) return;
       this.keys[e.code] = true;
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
-    });
-    window.addEventListener('keyup', (e) => {
+    };
+    this._onKeyUp = (e) => {
       if (this.chatInputFocused) {
         for (const k in this.keys) this.keys[k] = false;
         return;
       }
       this.keys[e.code] = false;
-    });
+    };
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
   }
 
   createLocalPlayer(data) {
@@ -100,6 +103,9 @@ export default class GameEngine {
   stop() {
     this.running = false;
     if (this._rafId) cancelAnimationFrame(this._rafId);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('resize', this._onResize);
   }
 
   _update() {

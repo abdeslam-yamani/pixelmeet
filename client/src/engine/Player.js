@@ -226,7 +226,17 @@ export default class Player {
     const scale = Math.max(w / vw, h / vh);
     const sw = vw * scale;
     const sh = vh * scale;
-    ctx.drawImage(this.videoEl, bx + (w - sw) / 2, by + (h - sh) / 2, sw, sh);
+
+    // Mirror local video horizontally for natural self-view
+    if (this.isLocal) {
+      ctx.save();
+      ctx.translate(bx + w, by);
+      ctx.scale(-1, 1);
+      ctx.drawImage(this.videoEl, (w - sw) / 2, (h - sh) / 2, sw, sh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.videoEl, bx + (w - sw) / 2, by + (h - sh) / 2, sw, sh);
+    }
 
     ctx.restore();
 

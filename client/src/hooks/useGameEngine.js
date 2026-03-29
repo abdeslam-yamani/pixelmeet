@@ -28,7 +28,7 @@ export default function useGameEngine({
       const now = Date.now();
       if (now - lastSendRef.current < SEND_INTERVAL) return;
       lastSendRef.current = now;
-      emit('player:move', { x, y });
+      emit('player:move', { x: Math.round(x), y: Math.round(y) });
     };
 
     engine.onZoneChanged = (zone) => setCurrentZone(zone);
