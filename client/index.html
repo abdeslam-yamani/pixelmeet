@@ -1,75 +1,15 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PixelMeet — Gather-like WebRTC</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
 </head>
-<body>
-
-  <!-- ═══ Écran d'accueil ═══ -->
-  <div id="welcome-screen">
-    <div class="welcome-box">
-      <h1>🎮 PixelMeet</h1>
-      <p class="subtitle">Un monde pixel-art avec visio en proximité</p>
-      <div class="input-group">
-        <label for="pseudo-input">Ton pseudo :</label>
-        <input type="text" id="pseudo-input" placeholder="Entrez votre pseudo..." maxlength="20" autocomplete="off">
-      </div>
-      <button id="join-btn">Rejoindre</button>
-    </div>
-  </div>
-
-  <!-- ═══ Écran de jeu ═══ -->
-  <div id="game-screen" style="display: none;">
-    <canvas id="game-canvas"></canvas>
-
-    <!-- HUD : infos en overlay -->
-    <div id="hud">
-      <div id="hud-zone">🚶 Couloir</div>
-      <div id="hud-players">Joueurs : 1</div>
-      <div id="hud-pseudo"></div>
-    </div>
-
-    <!-- Contrôles média -->
-    <div id="media-controls" style="display: none;">
-      <button id="btn-mic" class="media-btn active" title="Micro">🎤</button>
-      <button id="btn-cam" class="media-btn active" title="Caméra">📷</button>
-      <button id="btn-screen" class="media-btn active" title="Partage d'écran">🖥</button>
-    </div>
-
-    <!-- Chat -->
-    <button id="chat-toggle" title="Chat (Entrée)">💬<span id="chat-badge" style="display:none;">0</span></button>
-    <div id="chat-panel">
-      <div id="chat-header">Chat</div>
-      <div id="chat-messages"></div>
-      <input type="text" id="chat-input" placeholder="Tapez un message... (Entrée)" maxlength="500" autocomplete="off">
-    </div>
-
-    <!-- Overlay partage d'écran -->
-    <div id="screenshare-overlay">
-      <div id="screenshare-header">
-        <span id="screenshare-name">Partage d'écran</span>
-        <button id="screenshare-close">✕</button>
-      </div>
-      <video id="screenshare-video" autoplay playsinline muted></video>
-    </div>
-  </div>
-
-  <!-- ═══ Scripts ═══ -->
-  <script src="js/debug.js?v=5"></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="js/map.js?v=5"></script>
-  <script src="js/player.js?v=5"></script>
-  <script src="js/media.js?v=5"></script>
-  <script src="js/chat.js?v=5"></script>
-  <script src="js/screenshare.js?v=5"></script>
-  <script src="js/webrtc.js?v=5"></script>
-  <script src="js/proximity.js?v=5"></script>
-  <script src="js/network.js?v=5"></script>
-  <script src="js/game.js?v=5"></script>
-  <script src="js/main.js?v=5"></script>
+<body class="bg-[#0a0a1a] text-gray-200 overflow-hidden">
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

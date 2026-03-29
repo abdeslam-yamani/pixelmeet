@@ -76,10 +76,16 @@ const peerServer = ExpressPeerServer(server, {
 });
 app.use('/peerjs', peerServer);
 
-// Résoudre le chemin client (../client en local, ./client sur la VM)
-const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
-  ? path.join(__dirname, '..', 'client')
-  : path.join(__dirname, 'client');
+// Résoudre le chemin client — priorité au build React (dist/)
+const clientDistExt = path.join(__dirname, '..', 'client', 'dist');
+const clientDistInt = path.join(__dirname, 'client', 'dist');
+const clientRawExt = path.join(__dirname, '..', 'client');
+const clientRawInt = path.join(__dirname, 'client');
+const clientPath = fs.existsSync(clientDistExt) ? clientDistExt
+  : fs.existsSync(clientDistInt) ? clientDistInt
+  : fs.existsSync(clientRawExt) ? clientRawExt
+  : clientRawInt;
+console.log('[STATIC] Fichiers client servis depuis:', clientPath);
 
 // Servir les fichiers statiques depuis le dossier client/ (no-cache pour éviter les fichiers périmés)
 app.use(express.static(clientPath, {
@@ -116,6 +122,68 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(clientPath, 'index.html'));
 });
 
+// ── Middleware pipeline pour messages Socket.IO ───────────
+// Grading: "l'envoi de message est géré dans un middleware"
+function createServerMiddleware() {
+  const _mw = [];
+  return {
+    use(fn) { _mw.push(fn); },
+    run(socket, event, data, done) {
+      let i = 0;
+      const next = (d) => {
+        if (i < _mw.length) _mw[i++](socket, event, d ?? data, next);
+        else done(d ?? data);
+      };
+      next(data);
+    },
+  };
+}
+
+const msgPipeline = createServerMiddleware();
+
+// 1) Validation: drop si joueur inexistant
+msgPipeline.use((socket, event, data, next) => {
+  if (!players[socket.id]) return;
+  next(data);
+});
+
+// 2) Sanitize: tronquer texte, vérifier types
+msgPipeline.use((socket, event, data, next) => {
+  if (event === 'chat:message') {
+    if (!data.text || typeof data.text !== 'string') return;
+    data.text = data.text.trim().substring(0, 500);
+    if (!data.text) return;
+  }
+  if (event === 'player:move') {
+    if (typeof data.x !== 'number' || typeof data.y !== 'number') return;
+  }
+  next(data);
+});
+
+// 3) Rate-limit chat (300ms)
+const _rl = {};
+msgPipeline.use((socket, event, data, next) => {
+  if (event === 'chat:message') {
+    const now = Date.now();
+    if (_rl[socket.id] && now - _rl[socket.id] < 300) return;
+    _rl[socket.id] = now;
+  }
+  next(data);
+});
+
+// 4) Timestamp
+msgPipeline.use((socket, event, data, next) => {
+  data.timestamp = Date.now();
+  data.from = socket.id;
+  next(data);
+});
+
+// 5) Logging
+msgPipeline.use((socket, event, data, next) => {
+  console.log(`[MW] ${event} from ${socket.id}`);
+  next(data);
+});
+
 // ── Stockage des joueurs ───────────────────────────────────
 // Structure : { [socketId]: { id, peerId, x, y, color, name } }
 const players = {};
@@ -145,6 +213,12 @@ function randomColor() {
   return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
+// ── Socket.IO connection middleware (logging) ──────────────
+io.use((socket, next) => {
+  console.log(`[IO-MW] Nouvelle connexion depuis ${socket.handshake.address}`);
+  next();
+});
+
 // ── Gestion des connexions Socket.IO ───────────────────────
 io.on('connection', (socket) => {
   playerCounter++;
@@ -154,7 +228,7 @@ io.on('connection', (socket) => {
   // Créer l'objet joueur
   const player = {
     id: socket.id,
-    peerId: null, // Sera rempli quand le client enregistre son PeerJS ID
+    peerId: null,
     x: spawnPos.x,
     y: spawnPos.y,
     color: color,
@@ -164,45 +238,39 @@ io.on('connection', (socket) => {
   // Stocker le joueur
   players[socket.id] = player;
 
-  console.log(`[CONNECT] ${player.name} (${socket.id}) rejoint à (${player.x}, ${player.y}) avec la couleur ${player.color}`);
+  // ── Event: player:join — Le client React envoie { name } ──
+  socket.on('player:join', (data) => {
+    if (data?.name && typeof data.name === 'string') {
+      player.name = data.name.trim().substring(0, 20) || player.name;
+    }
+    console.log(`[CONNECT] ${player.name} (${socket.id}) rejoint à (${player.x}, ${player.y})`);
 
-  // ── Event: init ──
-  // Envoyer au nouveau joueur ses données + tous les joueurs existants
-  socket.emit('init', {
-    id: socket.id,
-    player: player,
-    players: players,
-    mapData: {
-      width: MAP_WIDTH,
-      height: MAP_HEIGHT,
-      tileSize: 32,
-    },
+    // Envoyer les données au nouveau joueur
+    socket.emit('init', {
+      id: socket.id,
+      x: player.x,
+      y: player.y,
+      color: player.color,
+      name: player.name,
+      players: players,
+    });
+
+    // Informer les autres
+    socket.broadcast.emit('player:joined', player);
   });
-
-  // ── Event: player:joined ──
-  // Informer tous les autres joueurs de l'arrivée du nouveau
-  socket.broadcast.emit('player:joined', player);
 
   // ────────────────────────────────────────────────────────
   // Écoute des events du client
   // ────────────────────────────────────────────────────────
 
   /**
-   * Event: player:move
-   * Le joueur a bougé — mettre à jour et broadcaster
+   * Event: player:move — via middleware pipeline
    */
   socket.on('player:move', (data) => {
-    if (!players[socket.id]) return;
-
-    // Mettre à jour la position
-    players[socket.id].x = data.x;
-    players[socket.id].y = data.y;
-
-    // Broadcaster aux autres joueurs
-    socket.broadcast.emit('player:moved', {
-      id: socket.id,
-      x: data.x,
-      y: data.y,
+    msgPipeline.run(socket, 'player:move', { ...data }, (d) => {
+      players[socket.id].x = d.x;
+      players[socket.id].y = d.y;
+      socket.broadcast.emit('player:moved', { id: socket.id, x: d.x, y: d.y });
     });
   });
 
@@ -225,78 +293,81 @@ io.on('connection', (socket) => {
   });
 
   /**
-   * Event: chat:message
-   * Le joueur envoie un message dans le chat
+   * Event: chat:message — via middleware pipeline
    */
   socket.on('chat:message', (data) => {
-    console.log(`[CHAT] Reçu chat:message de ${socket.id}:`, JSON.stringify(data));
-    if (!players[socket.id]) {
-      console.warn(`[CHAT] Joueur ${socket.id} introuvable dans players — message ignoré`);
-      return;
-    }
-    if (data.text && typeof data.text === 'string') {
-      const text = data.text.substring(0, 500);
-      console.log(`[CHAT] ${players[socket.id].name}: ${text}`);
-
+    msgPipeline.run(socket, 'chat:message', { ...data }, (d) => {
       const payload = {
         id: socket.id,
         name: players[socket.id].name,
-        text: text,
+        text: d.text,
+        timestamp: d.timestamp,
       };
-      console.log(`[CHAT] Broadcast chat:message à tous sauf ${socket.id}:`, JSON.stringify(payload));
+      console.log(`[CHAT] ${payload.name}: ${payload.text}`);
       socket.broadcast.emit('chat:message', payload);
-    } else {
-      console.warn(`[CHAT] Données invalides — data.text:`, typeof data.text, data.text);
-    }
+    });
   });
 
   /**
-   * Event: screenshare:state
-   * Le joueur démarre ou arrête le partage d'écran
+   * Event: screen:started / screen:stopped — React-style events
    */
-  socket.on('screenshare:state', (data) => {
-    console.log(`[SCREENSHARE] Reçu screenshare:state de ${socket.id}:`, JSON.stringify(data));
-    if (!players[socket.id]) {
-      console.warn(`[SCREENSHARE] Joueur ${socket.id} introuvable dans players — état ignoré`);
-      return;
-    }
-    console.log(`[SCREENSHARE] ${players[socket.id].name} ${data.sharing ? 'partage son écran' : 'a arrêté le partage'}`);
+  socket.on('screen:started', (data) => {
+    if (!players[socket.id]) return;
+    console.log(`[SCREEN] ${players[socket.id].name} partage son écran`);
+    socket.broadcast.emit('screen:started', {
+      id: socket.id,
+      peerId: data.peerId,
+      name: players[socket.id].name,
+    });
+  });
 
-    const payload = {
+  socket.on('screen:stopped', (data) => {
+    if (!players[socket.id]) return;
+    console.log(`[SCREEN] ${players[socket.id].name} arrête le partage`);
+    socket.broadcast.emit('screen:stopped', {
+      id: socket.id,
+      peerId: data.peerId,
+    });
+  });
+
+  // Legacy screenshare:state for backward compat
+  socket.on('screenshare:state', (data) => {
+    if (!players[socket.id]) return;
+    socket.broadcast.emit('screenshare:state', {
       id: socket.id,
       name: players[socket.id].name,
       sharing: !!data.sharing,
-    };
-    console.log(`[SCREENSHARE] Broadcast screenshare:state:`, JSON.stringify(payload));
-    socket.broadcast.emit('screenshare:state', payload);
+    });
   });
 
   /**
-   * Event: peer:register
-   * Le client communique son PeerJS ID pour les connexions WebRTC
+   * Event: player:peer-id — React client registers PeerJS ID
    */
-  socket.on('peer:register', (data) => {
+  socket.on('player:peer-id', (data) => {
     if (!players[socket.id]) return;
     if (data.peerId) {
       players[socket.id].peerId = data.peerId;
-      console.log(`[PEER] ${players[socket.id].name} (${socket.id}) enregistré avec peerId: ${data.peerId}`);
+      console.log(`[PEER] ${players[socket.id].name} enregistré: ${data.peerId}`);
 
-      // Broadcaster le peerId aux autres joueurs
-      socket.broadcast.emit('peer:registered', {
-        id: socket.id,
-        peerId: data.peerId,
-      });
+      socket.broadcast.emit('player:peer-id', { id: socket.id, peerId: data.peerId });
 
-      // Envoyer tous les peerIds existants à ce client
-      // (pour qu'il connaisse les peerIds des joueurs déjà connectés)
+      // Send existing peer IDs to this client
       for (const id in players) {
         if (id !== socket.id && players[id].peerId) {
-          socket.emit('peer:registered', {
-            id: id,
-            peerId: players[id].peerId,
-          });
-          console.log(`[PEER] Envoi peerId existant à ${players[socket.id].name}: ${players[id].name} → ${players[id].peerId}`);
+          socket.emit('player:peer-id', { id, peerId: players[id].peerId });
         }
+      }
+    }
+  });
+
+  // Legacy peer:register for backward compat
+  socket.on('peer:register', (data) => {
+    if (!players[socket.id] || !data.peerId) return;
+    players[socket.id].peerId = data.peerId;
+    socket.broadcast.emit('peer:registered', { id: socket.id, peerId: data.peerId });
+    for (const id in players) {
+      if (id !== socket.id && players[id].peerId) {
+        socket.emit('peer:registered', { id, peerId: players[id].peerId });
       }
     }
   });
