@@ -26,8 +26,9 @@ deploy:
         npm install --omit=dev &&
         sudo killall -9 node 2>/dev/null;
         sleep 1 &&
+        sudo rm -f /tmp/pixelmeet.log &&
         cd ~/pixelmeet &&
         sudo bash -c 'PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &' &&
         sleep 3 &&
-        tail -5 /tmp/pixelmeet.log
+        sudo tail -5 /tmp/pixelmeet.log
       "
