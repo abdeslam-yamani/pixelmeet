@@ -12,6 +12,9 @@ import {
 export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScreenShare }) {
   const peerRef = useRef(null);
   const connectionsRef = useRef({});     // { peerId: { call, dataConn } }
+  const screenCallsRef = useRef({});     // { peerId: screenCall } — separate screen share calls
+  const screenStreamRef = useRef(null);  // local screen stream when sharing
+  const isSharingRef = useRef(false);
   const [activeConns, setActiveConns] = useState(0);
   const proximityTimerRef = useRef(null);
 
@@ -49,6 +52,13 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
 
     // ── Incoming call ──
     peer.on('call', (call) => {
+      // Route screen share calls separately (like old code)
+      if (call.metadata?.type === 'screenshare') {
+        console.log('[Peer] incoming SCREEN SHARE call from', call.peer);
+        _handleIncomingScreenShare(call);
+        return;
+      }
+
       if (Object.keys(connectionsRef.current).length >= MAX_CONNECTIONS) {
         call.close(); return;
       }
@@ -75,6 +85,16 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
         c.dataConn?.close();
       });
       connectionsRef.current = {};
+      // Close all screen share calls too
+      for (const peerId in screenCallsRef.current) {
+        try { screenCallsRef.current[peerId].close(); } catch (e) {}
+      }
+      screenCallsRef.current = {};
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getTracks().forEach(t => t.stop());
+        screenStreamRef.current = null;
+      }
+      isSharingRef.current = false;
       peer.destroy();
       peerRef.current = null;
     };
@@ -248,47 +268,138 @@ export default function useWebRTC({ socketRef, emit, media, gameStateRef, setScr
     // Data channel
     const dataConn = peer.connect(peerId, { reliable: true });
     _setupDataConn(dataConn);
+
+    // If we're currently screen-sharing, send it to this new peer after 1s
+    if (isSharingRef.current && screenStreamRef.current) {
+      setTimeout(() => {
+        _sendScreenToPeer(peerId);
+      }, 1000);
+    }
+  }
+
+  // ── Handle incoming screen share call (separate call with metadata) ──
+  function _handleIncomingScreenShare(call) {
+    const callerPeerId = call.peer;
+    call.answer(new MediaStream()); // PeerJS requires a stream to establish connection
+
+    call.on('stream', (stream) => {
+      console.log('[Screen] received screen share stream from', callerPeerId);
+      screenCallsRef.current[callerPeerId] = call;
+
+      // Find the player name
+      const engine = gameStateRef.current.engine;
+      const player = engine ? _findPlayerByPeerId(engine, callerPeerId) : null;
+      const sharerName = player?.name || 'Quelqu\'un';
+
+      // Show overlay with the screen share stream
+      setScreenShare({ active: true, stream, name: sharerName, peerId: callerPeerId });
+
+      // When the stream's track ends
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        console.log('[Screen] remote screen share track ended');
+        delete screenCallsRef.current[callerPeerId];
+        setScreenShare({ active: false, stream: null, name: '' });
+      });
+    });
+
+    call.on('close', () => {
+      console.log('[Screen] screen share call closed from', callerPeerId);
+      delete screenCallsRef.current[callerPeerId];
+      setScreenShare({ active: false, stream: null, name: '' });
+    });
+
+    call.on('error', (err) => {
+      console.warn('[Screen] screen share call error:', err);
+      delete screenCallsRef.current[callerPeerId];
+    });
+  }
+
+  // ── Send screen stream to a specific peer via separate call ──
+  function _sendScreenToPeer(peerId) {
+    const peer = peerRef.current;
+    const stream = screenStreamRef.current;
+    if (!peer?.open || !stream) return;
+
+    console.log('[Screen] sending screen share to peer', peerId);
+    const call = peer.call(peerId, stream, { metadata: { type: 'screenshare' } });
+    if (!call) return;
+
+    screenCallsRef.current[peerId] = call;
+    call.on('close', () => {
+      delete screenCallsRef.current[peerId];
+    });
+  }
+
+  // ── Send screen stream to all connected peers ──
+  function _sendScreenToAllPeers() {
+    for (const peerId in connectionsRef.current) {
+      if (!screenCallsRef.current[peerId]) {
+        _sendScreenToPeer(peerId);
+      }
+    }
   }
 
   // ── Screen sharing ──
   const startScreenShare = useCallback(async () => {
+    if (isSharingRef.current) {
+      stopScreenShare();
+      return false;
+    }
+
     try {
       const screenStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: 'always' }, audio: false,
+        video: {
+          cursor: 'always',
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 15 },
+        },
+        audio: false,
       });
-      const screenTrack = screenStream.getVideoTracks()[0];
 
-      // Replace video track in all active calls
-      for (const peerId in connectionsRef.current) {
-        const call = connectionsRef.current[peerId].call;
-        if (!call?.peerConnection) continue;
-        const sender = call.peerConnection.getSenders().find(s => s.track?.kind === 'video');
-        if (sender) sender.replaceTrack(screenTrack);
-      }
+      screenStreamRef.current = screenStream;
+      isSharingRef.current = true;
 
+      // Detect when browser stops sharing
+      screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+        console.log('[Screen] track ended by browser');
+        stopScreenShare();
+      });
+
+      // Notify others via socket
       socketRef.current?.emit('screen:started', {
         peerId: peerRef.current?.id,
         name: gameStateRef.current.engine?.localPlayer?.name,
       });
 
-      screenTrack.onended = () => stopScreenShare();
+      // Send screen stream to all connected peers via SEPARATE calls
+      _sendScreenToAllPeers();
+
       setScreenShare({ active: true, stream: screenStream, name: 'Vous' });
       return true;
     } catch (err) {
       console.warn('[Screen] share failed:', err);
+      isSharingRef.current = false;
+      screenStreamRef.current = null;
       return false;
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stopScreenShare = useCallback(() => {
-    // Restore camera track
-    const videoTrack = media.streamRef.current?.getVideoTracks()[0];
-    for (const peerId in connectionsRef.current) {
-      const call = connectionsRef.current[peerId].call;
-      if (!call?.peerConnection || !videoTrack) continue;
-      const sender = call.peerConnection.getSenders().find(s => s.track?.kind === 'video');
-      if (sender) sender.replaceTrack(videoTrack);
+    // Stop screen stream tracks
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach(t => t.stop());
+      screenStreamRef.current = null;
     }
+    isSharingRef.current = false;
+
+    // Close all screen share calls
+    for (const peerId in screenCallsRef.current) {
+      try { screenCallsRef.current[peerId].close(); } catch (e) {}
+    }
+    screenCallsRef.current = {};
+
+    // Notify others
     socketRef.current?.emit('screen:stopped', { peerId: peerRef.current?.id });
     setScreenShare({ active: false, stream: null, name: '' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -4,7 +4,7 @@
 // ══════════════════════════════════════════════════════════
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const WATCHED_PREFIXES = ['[WEBRTC]', '[PROXIMITY]', '[PEER]', '[MEDIA]', '[NETWORK]', '[MAIN]', '[DEBUG]', '[CHAT]', '[SCREENSHARE]', '[Socket]', '[GameEngine]'];
+const WATCHED_PREFIXES = ['[WEBRTC]', '[PROXIMITY]', '[PEER]', '[MEDIA]', '[NETWORK]', '[MAIN]', '[DEBUG]', '[CHAT]', '[SCREENSHARE]', '[Screen]', '[Socket]', '[GameEngine]'];
 const MAX_LOGS = 100;
 
 // Shared log buffer (persists across mounts)

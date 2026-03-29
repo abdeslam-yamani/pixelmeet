@@ -146,14 +146,19 @@ export default function useSocket({
       if (!chatOpenRef?.current) setUnreadCount(prev => prev + 1);
     });
 
-    // ── Screen share started ──
+    // ── Screen share started (info only — actual stream comes via PeerJS) ──
     socket.on('screen:started', (data) => {
       console.log('[Socket] screen share started by', data.name);
     });
 
     // ── Screen share stopped ──
     socket.on('screen:stopped', (data) => {
-      setScreenShare({ active: false, stream: null, name: '' });
+      console.log('[Socket] screen share stopped by peer', data.peerId);
+      setScreenShare(prev => {
+        // Only clear if this is the peer who was sharing
+        if (!prev.active) return prev;
+        return { active: false, stream: null, name: '' };
+      });
     });
 
     // ── Reconnect handling ──

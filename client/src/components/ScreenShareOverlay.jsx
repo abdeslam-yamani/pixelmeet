@@ -16,6 +16,15 @@ export default function ScreenShareOverlay({ stream, name, onClose }) {
     };
   }, [stream]);
 
+  // Escape key to close
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/95 flex flex-col animate-fadeIn">
       {/* Header bar */}
