@@ -125,10 +125,11 @@ let playerCounter = 0;
  * Évite les bords (marge de 100px)
  */
 function randomSpawnPosition() {
-  // Spawn dans le Hall d'entrée (cols 24-30, rows 2-3 à 32px/tile)
+  // Spawn dans le Hall d'entrée — positions sûres (éviter comptoir cols 26-28 row 2)
+  // Utiliser row 3 (y=96-128) qui est toujours libre, cols 23-31
   return {
-    x: Math.floor(Math.random() * 6 * 32) + 24 * 32,  // 768-960
-    y: Math.floor(Math.random() * 2 * 32) + 2 * 32,   // 64-128
+    x: Math.floor(Math.random() * 8 * 32) + 23 * 32,  // 736-992
+    y: Math.floor(Math.random() * 1 * 32) + 3 * 32,   // 96-128 (row 3 uniquement)
   };
 }
 

@@ -67,14 +67,19 @@ const Game = (() => {
    * Crée le joueur local
    */
   function createLocalPlayer(data) {
+    // Corriger la position si elle est dans un mur
+    const safePos = gameMap.findNearestWalkable(data.x, data.y);
     localPlayer = new Player({
       id: data.id,
-      x: data.x,
-      y: data.y,
+      x: safePos.x,
+      y: safePos.y,
       color: data.color,
       name: data.name,
       isLocal: true,
     });
+    if (safePos.x !== data.x || safePos.y !== data.y) {
+      console.log('[GAME] Spawn corrigé:', data.x, data.y, '→', safePos.x, safePos.y);
+    }
     console.log('[GAME] Joueur local créé:', localPlayer.name, 'à', localPlayer.x, localPlayer.y);
   }
 
@@ -83,10 +88,11 @@ const Game = (() => {
    */
   function addRemotePlayer(data) {
     if (data.id === localPlayer?.id) return; // Ignorer soi-même
+    const safePos = gameMap.findNearestWalkable(data.x, data.y);
     remotePlayers[data.id] = new Player({
       id: data.id,
-      x: data.x,
-      y: data.y,
+      x: safePos.x,
+      y: safePos.y,
       color: data.color,
       name: data.name || 'Joueur',
       isLocal: false,
