@@ -23,11 +23,11 @@ deploy:
     # Installer les dépendances et redémarrer le serveur
     - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
         cd ~/pixelmeet &&
-        npm install --production &&
+        npm install --omit=dev &&
         sudo killall -9 node 2>/dev/null;
         sleep 1 &&
         cd ~/pixelmeet &&
-        sudo PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &
+        sudo bash -c 'PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &' &&
         sleep 3 &&
         tail -5 /tmp/pixelmeet.log
       "
