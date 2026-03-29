@@ -11,14 +11,14 @@ deploy:
   script:
     # Créer la structure client/server sur la VM
     - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
-        mkdir -p ~/pixelmeet/client/js ~/pixelmeet/client/css ~/pixelmeet/client/assets
+        mkdir -p ~/pixelmeet/server ~/pixelmeet/client/js ~/pixelmeet/client/css ~/pixelmeet/client/assets
       "
 
     # Copier les fichiers du serveur
     - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
         server/server.js
         server/package.json
-        ubuntu@192.168.166.120:~/pixelmeet/
+        ubuntu@192.168.166.120:~/pixelmeet/server/
 
     # Copier les fichiers client
     - scp -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no
@@ -36,12 +36,12 @@ deploy:
 
     # Installer les dépendances et redémarrer le serveur
     - ssh -i "$SSH_PRIVATE_KEY_FILE" -o StrictHostKeyChecking=no ubuntu@192.168.166.120 "
-        cd ~/pixelmeet &&
+        cd ~/pixelmeet/server &&
         npm install --omit=dev &&
         sudo killall -9 node 2>/dev/null;
         sleep 1 &&
         sudo rm -f /tmp/pixelmeet.log &&
-        cd ~/pixelmeet &&
+        cd ~/pixelmeet/server &&
         sudo bash -c 'PORT=80 nohup node server.js > /tmp/pixelmeet.log 2>&1 &' &&
         sleep 3 &&
         sudo tail -5 /tmp/pixelmeet.log
