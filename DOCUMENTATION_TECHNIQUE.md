@@ -11,10 +11,10 @@
 |---|---|---|
 | Carte 2D + déplacement multi-joueurs | P1 | Canvas 2D, Socket.IO |
 | Gestion des salles et zones nommées | P2 | Génération procédurale de carte |
-| Visio/audio WebRTC de proximité | P3 | PeerJS, getUserMedia |
-| Bulles vidéo sur les avatars + contrôles | P4 | Canvas vidéo rendering |
-| Chat textuel + partage d'écran | P5 | Socket.IO + getDisplayMedia |
-| Architecture nginx + déploiement | Infra | nginx reverse proxy, OpenStack VM |
+| Visio/audio WebRTC de proximité | P3 | PeerJS, getUserMedia, Web Audio API |
+| Bulles vidéo sur les avatars + contrôles | P4 | Canvas vidéo rendering, React components |
+| Chat textuel + partage d'écran | P5 | Socket.IO + getDisplayMedia, pipeline Middleware |
+| Architecture nginx + déploiement | Infra | nginx reverse proxy, Vite build, OpenStack VM |
 
 ---
 
@@ -24,41 +24,64 @@
 
 ```
 projet-gath-tiw8/
-├── client/                    # Frontend (HTML/CSS/JS vanilla)
-│   ├── index.html             # Point d'entrée
-│   ├── css/style.css          # Styles
-│   ├── js/
-│   │   ├── main.js            # Orchestration, point d'entrée JS
-│   │   ├── network.js         # Couche Socket.IO (envoi/réception events)
-│   │   ├── game.js            # Boucle de jeu (update + render)
-│   │   ├── map.js             # Carte 60×40 tiles, collisions, zones
-│   │   ├── player.js          # Classe Player (sprite, mouvement, vidéo)
-│   │   ├── media.js           # getUserMedia (caméra/micro)
-│   │   ├── webrtc.js          # PeerJS P2P (appels, streams)
-│   │   ├── proximity.js       # Détection proximité + volume audio
-│   │   ├── chat.js            # Chat textuel (panneau + bulles)
-│   │   ├── screenshare.js     # Partage d'écran (getDisplayMedia)
-│   │   └── debug.js           # Panel debug WebRTC (F2)
-│   └── assets/                # Ressources graphiques
+├── client/                        # Frontend React + Tailwind CSS
+│   ├── index.html                 # Point d'entrée HTML (Vite injecte le bundle)
+│   ├── package.json               # Dépendances (react, peerjs, socket.io-client, tailwindcss, vite)
+│   ├── vite.config.js             # Config Vite — plugin React, proxy dev
+│   ├── tailwind.config.js         # Config Tailwind — couleurs custom, animations
+│   ├── postcss.config.js          # PostCSS — plugins Tailwind + Autoprefixer
+│   ├── src/
+│   │   ├── main.jsx               # Point d'entrée React (ReactDOM.createRoot)
+│   │   ├── App.jsx                # Composant racine — routing Welcome → Game
+│   │   ├── index.css              # Styles globaux + directives Tailwind
+│   │   ├── components/
+│   │   │   ├── WelcomeScreen.jsx  # Écran d'accueil — saisie pseudo
+│   │   │   ├── GameScreen.jsx     # Écran principal — orchestre hooks + composants
+│   │   │   ├── GameCanvas.jsx     # Canvas HTML5 — rendu carte, sprites, vidéos
+│   │   │   ├── ChatPanel.jsx      # Panneau de chat temps réel
+│   │   │   ├── MediaControls.jsx  # Contrôles micro/caméra/partage d'écran
+│   │   │   ├── ScreenShareOverlay.jsx  # Overlay plein écran screen share
+│   │   │   ├── HUD.jsx            # Affichage tête haute (zone, joueurs, pseudo)
+│   │   │   └── DebugPanel.jsx     # Panel debug WebRTC (F2)
+│   │   ├── hooks/
+│   │   │   ├── useSocket.js       # Hook Socket.IO + middleware pipeline
+│   │   │   ├── useMedia.js        # Hook getUserMedia
+│   │   │   ├── useWebRTC.js       # Hook PeerJS — P2P, proximité, audio, screen share
+│   │   │   └── useGameEngine.js   # Hook moteur de jeu
+│   │   ├── engine/
+│   │   │   ├── constants.js       # Constantes (tiles, proximité, vitesse)
+│   │   │   ├── GameEngine.js      # Moteur de jeu (boucle RAF, input, rendu)
+│   │   │   ├── GameMap.js         # Carte procédurale, collisions, zones
+│   │   │   └── Player.js          # Joueur (sprite, mouvement, vidéo)
+│   │   └── middleware/
+│   │       └── middleware.js       # Pipeline de middlewares Express-style
+│   ├── assets/                    # Ressources graphiques (tilesets PNG)
+│   └── dist/                      # Build de production (Vite)
 ├── server/
-│   ├── server.js              # Serveur Node.js (Express + Socket.IO + PeerJS)
-│   └── package.json           # Dépendances serveur
-├── pixelmeet.conf             # Configuration nginx (reverse proxy SSL)
+│   ├── server.js                  # Serveur Node.js (Express + Socket.IO + PeerJS + TCP Mux)
+│   └── package.json               # Dépendances serveur
+├── pixelmeet.conf                 # Configuration nginx
+├── .gitlab-ci.yml                 # Pipeline CI/CD GitLab
 └── README.md
 ```
 
 ### 2.2 Séparation Client / Serveur
 
-Le projet a été **refactoré** pour séparer clairement le client du serveur :
+Le projet sépare clairement le client et le serveur :
 
-- **`client/`** — Code purement frontend. Aucune dépendance npm, tout est en JavaScript vanilla + bibliothèques chargées via CDN (PeerJS) ou servies par Express (Socket.IO client).
-- **`server/`** — Serveur Node.js léger. Ne contient que `server.js` et `package.json`.
+- **`client/`** — Application frontend React 18 avec Tailwind CSS, construite avec Vite. Les dépendances npm incluent `react`, `react-dom`, `peerjs`, `socket.io-client`, `tailwindcss`, `vite`, `@vitejs/plugin-react`.
+- **`server/`** — Serveur Node.js léger avec Express, Socket.IO, PeerJS Server et un multiplexeur TCP.
 
-Le serveur Express sert les fichiers statiques du dossier `client/` et gère la résolution du chemin automatiquement :
+Le serveur Express sert les fichiers statiques du build React (`dist/`) :
 ```js
-const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
-  ? path.join(__dirname, '..', 'client')   // Structure locale
-  : path.join(__dirname, 'client');         // Structure VM
+const clientDistExt = path.join(__dirname, '..', 'client', 'dist');
+const clientDistInt = path.join(__dirname, 'client', 'dist');
+const clientRawExt = path.join(__dirname, '..', 'client');
+const clientRawInt = path.join(__dirname, 'client');
+const clientPath = fs.existsSync(clientDistExt) ? clientDistExt
+  : fs.existsSync(clientDistInt) ? clientDistInt
+  : fs.existsSync(clientRawExt) ? clientRawExt
+  : clientRawInt;
 ```
 
 ### 2.3 Architecture de Déploiement (Production)
@@ -81,7 +104,7 @@ const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
 │                       │                                   │
 │              ┌────────▼────────┐                         │
 │              │ Node.js :3000    │                         │
-│              │ ├─ Express       │  ← Fichiers statiques   │
+│              │ ├─ Express       │  ← Build React (dist/)  │
 │              │ ├─ Socket.IO     │  ← Signaling temps réel │
 │              │ └─ PeerJS Server │  ← WebRTC signaling     │
 │              └─────────────────┘                         │
@@ -94,7 +117,7 @@ const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
 └──────────────────────────────────────────────────────────┘
 ```
 
-**Pourquoi nginx ?** — nginx assure la **terminaison SSL** sur le port 80 avec des certificats auto-signés, puis **proxie** tout le trafic HTTP/WebSocket vers Node.js en HTTP clair sur le port 3000. Cela simplifie le serveur Node.js (plus besoin de gérer HTTPS directement) et permet de bénéficier des optimisations nginx (buffering, headers, etc.).
+**Pourquoi nginx ?** — nginx assure la **terminaison SSL** sur le port 80 avec des certificats auto-signés, puis **proxie** tout le trafic HTTP/WebSocket vers Node.js en HTTP clair sur le port 3000. Cela simplifie le serveur Node.js et permet de bénéficier des optimisations nginx.
 
 **Pourquoi le port 80 ?** — C'est le seul port ouvert sur la VM OpenStack. Tout le trafic passe par ce port unique.
 
@@ -102,6 +125,9 @@ const clientPath = fs.existsSync(path.join(__dirname, '..', 'client'))
 ```nginx
 server {
     listen 80 ssl default_server;
+    listen [::]:80 ssl default_server;
+    server_name _;
+
     ssl_certificate /etc/nginx/cert.pem;
     ssl_certificate_key /etc/nginx/key.pem;
 
@@ -109,9 +135,11 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";   # ← essentiel pour WebSocket
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
@@ -120,11 +148,11 @@ Les headers `Upgrade` et `Connection "upgrade"` sont **critiques** — sans eux,
 
 ### 2.4 Multiplexeur TCP (mode alternatif)
 
-Le serveur conserve aussi un **multiplexeur TCP** intégré directement dans `server.js`, utilisé quand nginx n'est pas présent et que Node.js gère HTTPS directement. Ce mux inspecte le premier octet de chaque connexion TCP pour router :
-- `0x16` (TLS ClientHello) → Node.js HTTPS sur `127.0.0.1:8443`
+Le serveur conserve un **multiplexeur TCP** intégré directement dans `server.js`, utilisé quand nginx n'est pas présent et que Node.js gère HTTPS directement. Ce mux inspecte le premier octet de chaque connexion TCP pour router :
+- `0x16` (TLS ClientHello) ou `0x80+` (TLS Application Data) → Node.js HTTPS sur `127.0.0.1:8443`
 - Autres octets (STUN/TURN) → coturn sur `127.0.0.1:3478`
 
-Ce mode permet de faire cohabiter **HTTPS et TURN-over-TCP sur le même port 80** quand nginx n'est pas déployé.
+Ce mode permet de faire cohabiter **HTTPS et TURN-over-TCP sur le même port** quand nginx n'est pas déployé.
 
 ---
 
@@ -134,34 +162,65 @@ Ce mode permet de faire cohabiter **HTTPS et TURN-over-TCP sur le même port 80*
 
 | Composant | Version | Rôle |
 |---|---|---|
-| **Node.js** | v22.14.0 | Runtime JavaScript |
-| **Express** | ^4.18.2 | Serveur HTTP + fichiers statiques |
-| **Socket.IO** | ^4.7.4 | Communication temps réel bidirectionnelle |
-| **peer** (ExpressPeerServer) | ^1.0.2 | Serveur de signaling WebRTC |
-| **nginx** | — | Reverse proxy SSL |
-| **coturn** | — | Serveur TURN relay (NAT traversal) |
+| **Node.js** | v22.14.0 | Runtime JavaScript côté serveur |
+| **Express** | ^4.18.2 | Framework HTTP — sert le build React (dist/) et expose les endpoints REST (`/debug/log`, `/debug/logs`) |
+| **Socket.IO** | ^4.7.4 | Serveur WebSocket — communication temps réel bidirectionnelle (positions, chat, signaling) |
+| **peer** (ExpressPeerServer) | ^1.0.2 | Serveur de signaling WebRTC intégré (endpoint `/peerjs`) |
+| **uuid** | ^9.0.0 | Génération d'identifiants uniques |
+| **nginx** | — | Reverse proxy SSL — terminaison TLS, WebSocket upgrade |
+| **coturn** | — | Serveur TURN relay (NAT traversal via TCP) |
 
 ### 3.2 Frontend (client/)
 
-| Composant | Rôle |
-|---|---|
-| **JavaScript vanilla** (ES6, IIFE modules) | Pas de framework, code modulaire |
-| **Canvas 2D** | Rendu de la carte et des sprites |
-| **PeerJS** v1.5.4 (CDN) | Client WebRTC simplifié |
-| **Socket.IO client** (servi par Express) | Communication avec le serveur |
-| **getUserMedia** | Capture caméra 1280×720@30fps + micro |
-| **getDisplayMedia** | Capture écran 1920×1080@15fps |
+| Composant | Version | Rôle |
+|---|---|---|
+| **React** | ^18.2.0 | Bibliothèque UI — composants fonctionnels, hooks (`useState`, `useRef`, `useCallback`, `useEffect`, `useMemo`) |
+| **ReactDOM** | ^18.2.0 | Rendu DOM — `ReactDOM.createRoot()` avec `StrictMode` |
+| **Tailwind CSS** | ^3.4.0 | Framework CSS utilitaire — design system cohérent (bg-gradient, glass-panel, responsive) |
+| **Vite** | ^5.0.8 | Bundler / dev server — HMR instantané, build optimisé (tree-shaking, minification), plugin React |
+| **PostCSS** | ^8.4.32 | Processeur CSS — exécute les plugins Tailwind et Autoprefixer |
+| **Autoprefixer** | ^10.4.16 | Ajout automatique des préfixes CSS vendor |
+| **Canvas 2D** | — | API native — rendu carte pixel-art, sprites animés, bulles vidéo |
+| **PeerJS** | ^1.5.4 | Client WebRTC — connexions P2P audio/vidéo et data channels |
+| **Socket.IO Client** | ^4.7.4 | Client WebSocket — communication temps réel avec le serveur |
+| **Web Audio API** | — | `AudioContext` + `MediaStreamSource` + `GainNode` — volume audio spatialisé en fonction de la distance |
+| **getUserMedia** | — | Capture caméra 320×240 @ 15fps + micro (echoCancellation, noiseSuppression) |
+| **getDisplayMedia** | — | Capture d'écran 1920×1080 @ 15fps pour le partage |
 
 ### 3.3 Dépendances
 
 **Côté serveur** (npm) : `express`, `socket.io`, `peer`, `uuid`
-**Côté client** : zéro dépendance npm — tout est en vanilla JS + CDN PeerJS
+**Côté client** (npm) : `react`, `react-dom`, `peerjs`, `socket.io-client`, `tailwindcss`, `vite`, `@vitejs/plugin-react`, `autoprefixer`, `postcss`
 
 ---
 
 ## 4. Fonctionnement Détaillé par Module
 
-### 4.1 Carte et Monde (`map.js`)
+### 4.1 Architecture React — Composants et Hooks
+
+L'application suit une architecture **React fonctionnelle** avec séparation claire entre composants UI et logique métier (hooks custom).
+
+**Flux de données :**
+```
+main.jsx                            # ReactDOM.createRoot
+  └── App.jsx                       # État: playerName, joined
+       ├── WelcomeScreen.jsx        # Saisie pseudo → setJoined(true)
+       └── GameScreen.jsx           # Orchestre tout
+            ├── useSocket()         # Socket.IO + middleware pipeline
+            ├── useMedia()          # getUserMedia (caméra/micro)
+            ├── useWebRTC()         # PeerJS, proximité, audio spatialisé
+            ├── useGameEngine()     # Moteur de jeu, boucle RAF
+            ├── GameCanvas          # <canvas> ref
+            ├── ChatPanel           # Messages + input
+            ├── MediaControls       # Boutons micro/cam/screen
+            ├── ScreenShareOverlay  # Overlay fullscreen
+            ├── HUD                 # Zone, joueurs, pseudo
+            └── DebugPanel          # F2 toggle
+```
+
+**`GameScreen.jsx`** est le composant central : il instancie les 4 hooks principaux, gère l'état UI (`chatOpen`, `screenShare`, etc.) et distribue les données aux composants enfants via props.
+
+### 4.2 Carte et Monde (`GameMap.js`)
 
 - **Taille** : 60×40 tiles de 32px → **1920×1280 pixels**
 - **Génération procédurale** : la carte est générée côté client dans `generateOfficeMap()` — pas d'image externe
@@ -171,33 +230,69 @@ Ce mode permet de faire cohabiter **HTTPS et TURN-over-TCP sur le même port 80*
 - **Cache d'image** : la carte complète est pré-rendue une seule fois dans un `OffscreenCanvas` au premier appel de `render()`, puis dessinée via un simple `drawImage()` à chaque frame → **performances optimales**
 - **Anti-spawn-dans-les-murs** : `findNearestWalkable(x, y)` fait une recherche en spirale pour trouver la tile walkable la plus proche
 
-### 4.2 Joueur (`player.js`)
+### 4.3 Joueur (`Player.js`)
 
 - **Classe unique** `Player` pour local et distant (`isLocal: true/false`)
 - **Mouvement local** : ZQSD + flèches, vitesse 3px/frame, normalisation diagonale (×√2⁻¹)
 - **Collisions** : vérification séparée X puis Y → permet de **glisser le long des murs**
 - **Interpolation réseau** : joueurs distants utilisent LERP (`factor = 0.15`) vers leur position cible
 - **Sprite pixel-art** : corps coloré (16×20px) + tête éclaircie (12px) + yeux animés selon la direction + jambes animées avec bounce sinusoïdal
-- **Vidéo sur avatar** : si `showVideo === true`, dessine le flux vidéo dans une bulle au-dessus du sprite (16:9 ratio, 160×90px distants, 144×81px local)
+- **Vidéo sur avatar** : si `showVideo === true`, dessine le flux vidéo dans une bulle au-dessus du sprite (16:9 ratio, 166×96px distants, 144×81px local)
 
-### 4.3 Réseau (`network.js`)
+### 4.4 Hook `useSocket.js` — Réseau Socket.IO + Middleware
 
-Module Socket.IO gérant tous les événements :
+Ce hook gère la connexion Socket.IO et intègre le **pipeline de middlewares**.
+
+#### Middleware Pipeline
+
+Avant chaque envoi via `emit()`, le message traverse un pipeline de middlewares :
+
+```js
+const pipeline = useMemo(() => {
+  const p = createPipeline();
+  p.use(validationMiddleware);   // Valide la structure
+  p.use(sanitizeMiddleware);     // Échappe le HTML
+  p.use(rateLimitMiddleware);    // Limite le débit
+  p.use(timestampMiddleware);    // Ajoute un timestamp
+  p.use(loggingMiddleware);      // Log en dev
+  return p;
+}, []);
+
+const emit = useCallback((event, data) => {
+  pipeline.process({ event, data: { ...data } }, (ctx) => {
+    socketRef.current?.connected && socketRef.current.emit(ctx.event, ctx.data);
+  });
+}, [pipeline]);
+```
+
+Chaque middleware reçoit `(context, next)`. S'il n'appelle pas `next()`, le message est silencieusement rejeté.
+
+#### Events Socket.IO
 
 | Event | Direction | Données | Rôle |
 |---|---|---|---|
-| `init` | Serveur → Client | `{id, player, players, mapData}` | Initialisation |
+| `player:join` | Client → Serveur | `{name}` | Rejoindre la partie |
+| `init` | Serveur → Client | `{id, x, y, color, name, players}` | Initialisation complète |
 | `player:joined` | Serveur → Tous | `{id, x, y, color, name, peerId}` | Nouveau joueur |
-| `player:move` | Client → Serveur | `{x, y}` | Position (throttle 15fps / 66ms) |
+| `player:move` | Client → Serveur | `{x, y}` | Position (via middleware) |
 | `player:moved` | Serveur → Tous | `{id, x, y}` | Broadcast position |
 | `player:name` | Client → Serveur | `{name}` | Changement pseudo |
+| `player:named` | Serveur → Tous | `{id, name}` | Broadcast pseudo |
 | `player:left` | Serveur → Tous | `{id}` | Déconnexion |
-| `peer:register` | Client → Serveur | `{peerId}` | Enregistrement PeerJS ID |
-| `peer:registered` | Serveur → Tous | `{id, peerId}` | Broadcast PeerJS ID |
-| `chat:message` | Bidirectionnel | `{text}` / `{id, name, text}` | Message chat |
-| `screenshare:state` | Bidirectionnel | `{sharing}` / `{id, name, sharing}` | État partage écran |
+| `player:peer-id` | Bidirectionnel | `{peerId}` / `{id, peerId}` | Enregistrement PeerJS ID |
+| `chat:message` | Bidirectionnel | `{text}` / `{id, name, text}` | Message chat (via middleware) |
+| `screen:started` | Bidirectionnel | `{peerId}` / `{id, peerId, name}` | Début partage écran |
+| `screen:stopped` | Bidirectionnel | `{peerId}` / `{id, peerId}` | Fin partage écran |
 
-### 4.4 WebRTC et Proximité (`webrtc.js` + `proximity.js`)
+### 4.5 Hook `useWebRTC.js` — WebRTC, Proximité et Audio
+
+C'est le hook le plus complexe (~415 lignes). Il gère :
+
+1. **Initialisation PeerJS** : connexion au serveur PeerJS intégré
+2. **Appels P2P** : `peer.call()` pour l'audio/vidéo + écoute des appels entrants
+3. **Proximité** : vérification toutes les 200ms de la distance entre le joueur local et les distants
+4. **Audio spatialisé** : `AudioContext` → `createMediaStreamSource()` → `GainNode` → `destination` avec volume proportionnel à la distance
+5. **Partage d'écran** : appels PeerJS séparés avec `metadata: { type: 'screenshare' }`
 
 #### Proximité — seuils de distance
 
@@ -213,22 +308,33 @@ Distance (pixels)    Comportement
 
 **Hystérésis** (CONNECT=200, DISCONNECT=250) : évite les connexions/déconnexions intempestives quand un joueur oscille à la frontière.
 
-**Max 5 connexions simultanées** pour préserver les performances.
+**Max 10 connexions simultanées** pour préserver les performances.
+
+#### Audio spatialisé (Web Audio API)
+
+```
+MediaStream (du peer) 
+    → AudioContext.createMediaStreamSource()
+    → GainNode (volume = f(distance))
+    → AudioContext.destination (hauts-parleurs)
+```
+
+Le `GainNode` est créé pour chaque peer et mis en cache dans `gainNodesRef`. Quand un peer se déconnecte, le GainNode est nettoyé pour qu'un nouveau soit créé lors d'une éventuelle reconnexion.
 
 #### WebRTC — flux d'une connexion P2P
 
 ```
 1. Joueur A entre dans la zone de proximité de B (distance < 200px)
-2. proximity.js détecte → appelle WebRTC.connectToPeer(playerIdB, peerIdB)
-3. webrtc.js : peer.call(peerIdB, localStream) → PeerJS signaling via le serveur
+2. useWebRTC._proximityCheck() détecte → _connectToPeer(peerId)
+3. peer.call(peerId, localStream) → PeerJS signaling via le serveur
 4. PeerJS échange SDP offer/answer + ICE candidates
 5. Le navigateur tente les ICE candidates :
    a. host (réseau local)
-   b. srflx (STUN — Google STUN servers)
-   c. relay (TURN — coturn sur le port 80, transport TCP)
+   b. srflx (STUN → adresse publique)
+   c. relay (TURN — coturn, TCP sur le port configuré)
 6. Connexion établie → stream distant reçu  
-7. webrtc.js stocke le stream, l'assigne au Player distant
-8. game.js dessine la vidéo dans une bulle au-dessus de l'avatar
+7. Stream assigné au Player distant → bulle vidéo sur le Canvas
+8. GainNode créé pour contrôler le volume audio
 ```
 
 #### Configuration ICE
@@ -238,153 +344,196 @@ iceServers: [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   {
-    urls: 'turn:<hostname>:80?transport=tcp',  // TURN via port 80
+    urls: 'turn:' + window.location.hostname + ':PORT?transport=tcp',
     username: 'pixelmeet',
     credential: 'pixelmeet123',
-  }
+  },
 ]
 ```
 
-**Pourquoi TURN est nécessaire ?** — Les navigateurs sur des réseaux universitaires/entreprise sont souvent derrière des NAT symétriques. STUN ne suffit pas dans ce cas. Le serveur TURN (coturn) sert de **relay** pour acheminer les flux média quand une connexion P2P directe est impossible.
+**Pourquoi TURN est nécessaire ?** — Les navigateurs sur des réseaux universitaires/entreprise sont souvent derrière des NAT symétriques. STUN ne suffit pas dans ce cas. coturn sert de **relay** pour acheminer les flux média.
 
-**Pourquoi TURN sur le port 80 en TCP ?** — Les pare-feux bloquent souvent les ports non-standard et l'UDP. TCP sur le port 80 passe quasiment partout.
+**Pourquoi TURN sur TCP ?** — Les pare-feux bloquent souvent l'UDP. TCP passe quasiment partout.
 
-#### Gestion du volume audio
+### 4.6 Hook `useMedia.js` — Capture Média
 
-L'audio WebRTC est **spatialisé** : le volume diminue progressivement avec la distance. Un élément `<audio>` caché est créé pour chaque peer, et son `volume` est ajusté dynamiquement par `proximity.js` à chaque vérification (toutes les 200ms).
+Ce hook gère l'acquisition des flux caméra/micro via `getUserMedia` :
 
-### 4.5 Chat Textuel (`chat.js`)
+- **Caméra** : 320×240 @ 15fps (optimisé pour les bulles vidéo pixel-art)
+- **Micro** : `echoCancellation: true`, `noiseSuppression: true`
+- **Fallback** : si la caméra échoue → tente audio seul → si audio échoue → `MediaStream` vide
+- **Toggles** : `toggleMic()` et `toggleCam()` activent/désactivent les tracks individuellement
+
+### 4.7 Hook `useGameEngine.js` — Moteur de Jeu
+
+Ce hook crée et gère l'instance de `GameEngine` :
+
+- **Boucle RAF** : `requestAnimationFrame` pour un rendu fluide
+- **Gestion input** : ZQSD / flèches, avec mouvement normalisé en diagonale
+- **Sync réseau** : envoie `player:move` throttlé à 15fps (66ms)
+- **Cleanup** : arrête proprement le moteur et retire les event listeners à la destruction
+
+### 4.8 Chat Textuel (`ChatPanel.jsx`)
 
 Le chat fonctionne **entièrement via Socket.IO** (pas de WebRTC) :
 
-```
-Envoi :  chatInput → Chat.sendMessage(text) → Network.sendChatMessage(text)
-         → socket.emit('chat:message', { text })
-         → Serveur broadcast → socket.broadcast.emit('chat:message', { id, name, text })
+- L'envoi passe par le middleware pipeline (validation, sanitize, rate-limit)
+- Les messages sont broadcastés à tous les joueurs par le serveur
+- L'affichage se fait dans un panneau dédié (`ChatPanel`) + bulle 5s au-dessus de l'avatar
+- Compteur de messages non lus quand le panneau est fermé
 
-Réception : socket.on('chat:message') → callback onChatMessage → Chat.receiveMessage(data)
-```
+### 4.9 Partage d'écran (`ScreenShareOverlay.jsx` + `useWebRTC.js`)
 
-**Caractéristiques :**
-- **Panneau latéral** : s'ouvre/ferme avec le bouton 💬 ou la touche `Entrée`
-- **Messages limités** à 500 caractères, historique capé à 100 messages
-- **Badge de notification** : compteur de messages non lus quand le panel est fermé
-- **Bulles au-dessus des joueurs** : chaque message s'affiche pendant **5 secondes** au-dessus de l'avatar du joueur (tronqué à 60 caractères)
-- **Isolation clavier** : quand le `chatInput` est focus, les touches du jeu (ZQSD/flèches) sont désactivées pour ne pas déplacer le personnage en tapant
-- **Messages système** : `Chat.addSystemMessage()` pour les notifications "X a rejoint" / "X a quitté" / "X partage son écran"
-- Horodatage HH:MM affiché à côté de chaque message
-- **Aucune librairie externe** — tout est en DOM vanilla
+Le partage d'écran utilise une approche **PeerJS calls séparées** :
 
-### 4.6 Partage d'Écran (`screenshare.js`)
+1. Le joueur clique sur le bouton « Partager l'écran » → `getDisplayMedia()`
+2. Un **appel PeerJS séparé** est envoyé à chaque peer connecté avec `metadata: { type: 'screenshare' }`
+3. Le serveur broadcast `screen:started` à tous
+4. Les peers à proximité reçoivent le flux et affichent un `ScreenShareOverlay` plein écran
+5. L'overlay se ferme avec la touche **Echap** ou le bouton de fermeture
+6. Quand le partage s'arrête, les appels screen sont fermés et `screen:stopped` est émis
 
-Le partage d'écran utilise l'API **`getDisplayMedia`** du navigateur et **PeerJS** pour le transport P2P :
+### 4.10 Middleware Pipeline (`middleware.js`)
 
-#### Flux de partage
+Le pipeline de middlewares est inspiré d'Express.js. Il est utilisé **côté client** dans `useSocket.js` et **côté serveur** dans `server.js`.
 
-```
-1. Le joueur clique sur 🖥 → ScreenShare.startSharing()
-2. navigator.mediaDevices.getDisplayMedia({
-     video: { width: 1920, height: 1080, frameRate: 15 }, audio: false
-   })
-3. Le navigateur affiche le sélecteur d'écran/fenêtre/onglet
-4. Si accepté :
-   a. Notification à tous via Socket.IO : Network.sendScreenShareState(true)
-      → screenshare:state { sharing: true } → broadcast aux autres
-   b. Envoi du flux aux peers connectés via un APPEL PeerJS SÉPARÉ :
-      peer.call(peerId, screenStream, { metadata: { type: 'screenshare' } })
-   c. Le metadata.type='screenshare' permet de DISTINGUER l'appel screen
-      de l'appel visio normal dans webrtc.js
-```
+#### Côté client
 
-#### Réception côté destinataire
-
-```
-1. webrtc.js reçoit un appel entrant (peer.on('call'))
-2. Vérifie call.metadata.type === 'screenshare'
-   → Si oui : redirige vers ScreenShare.handleIncomingScreenShare(call)
-   → Sinon : traitement visio normal (handleIncomingCall)
-3. ScreenShare répond à l'appel avec un stream vide (requis par PeerJS)
-4. À la réception du stream : affiche un OVERLAY plein écran
-   avec la vidéo du partage + nom du partageur
-5. L'overlay se ferme avec ✕ ou Échap
+```js
+export function createPipeline() {
+  const _middlewares = [];
+  return {
+    use(fn) { _middlewares.push(fn); },
+    process(context, done) {
+      let idx = 0;
+      const next = () => {
+        if (idx < _middlewares.length) {
+          _middlewares[idx++](context, next);
+        } else {
+          done(context);
+        }
+      };
+      next();
+    },
+  };
+}
 ```
 
-#### Gestion de l'arrêt
+**Middlewares client :**
+| Middleware | Fonction |
+|---|---|
+| `validationMiddleware` | Vérifie structure (text non vide, x/y numériques), tronque à 500 chars |
+| `sanitizeMiddleware` | Échappe `&`, `<`, `>` (anti-XSS) |
+| `rateLimitMiddleware` | 50ms pour `player:move`, 300ms pour `chat:message` |
+| `timestampMiddleware` | Ajoute `data.timestamp = Date.now()` |
+| `loggingMiddleware` | Console.log en dev (`import.meta.env.DEV`) |
 
-- Si le joueur clique à nouveau sur 🖥 : `stopSharing()` arrête les tracks, ferme les appels screen, notifie via Socket.IO
-- Si le navigateur détecte l'arrêt (l'utilisateur clique "Arrêter le partage" dans la barre du navigateur) : l'event `ended` sur le video track déclenche automatiquement `stopSharing()`
-- Quand un nouveau peer se connecte alors qu'un partage est en cours : `onPeerConnected()` lui envoie automatiquement le screen stream après 1s de délai
+#### Côté serveur
 
-**Aucune librairie externe** — tout repose sur les APIs Web natives (`getDisplayMedia`) et PeerJS (déjà utilisé pour la visio).
+Le serveur a son propre pipeline indépendant qui traite les messages entrants :
 
-### 4.7 Bulles Vidéo et Layout Intelligent (`game.js`)
+```js
+const msgPipeline = createServerMiddleware();
+msgPipeline.use(/* validation: drop si joueur inexistant */);
+msgPipeline.use(/* sanitize: tronquer texte, vérifier types */);
+msgPipeline.use(/* rate-limit: 300ms pour chat */);
+msgPipeline.use(/* timestamp + from: socket.id */);
+msgPipeline.use(/* logging */);
+```
 
-Quand plusieurs joueurs sont proches, leurs bulles vidéo risquent de se superposer. Un **algorithme de clustering BFS** répartit les bulles :
+Les events `player:move` et `chat:message` passent par ce pipeline avant d'être broadcastés. Si un middleware ne call pas `next()`, le message est rejeté silencieusement (joueur inexistant, rate limit, validation failed).
 
-1. Collecte tous les joueurs avec vidéo active
-2. Regroupe en clusters les joueurs dont la distance < `BUBBLE_W + 20` (186px)
-3. Pour chaque cluster : trie les joueurs par position X, calcule un layout en éventail horizontal
-4. Si plus de 3 joueurs dans un cluster : empile sur 2 rangées (3 par rangée)
+### 4.11 Debug Panel (`DebugPanel.jsx`)
 
-**Dimensions des bulles** : 160×90px (distant) / 144×81px (local), ratio 16:9, gap de 6px.
-
-### 4.8 Serveur (`server.js`)
-
-Le serveur gère :
-
-1. **Fichiers statiques** : Express sert le dossier `client/` avec `no-cache`
-2. **Socket.IO** : gestion de la connexion/déconnexion, broadcast des positions, noms, chat, screen share state, enregistrement des PeerJS IDs
-3. **PeerJS Server** intégré : endpoint `/peerjs`, signaling WebRTC centralisé
-4. **Spawn** : position aléatoire dans le Hall d'entrée (row 3, cols 23-31), zone garantie sans murs
-5. **Couleurs** : palette de 12 couleurs pixel-art attribuées aléatoirement
-6. **Endpoint debug** : `POST /debug/log` et `GET /debug/logs` pour recevoir les logs client en production
+Un panneau de debug activable par la touche **F2** qui affiche en temps réel :
+- Nombre de connexions PeerJS actives
+- Détails de chaque connexion (peerId, état)
+- Logs WebRTC et Socket.IO préfixés (`[Peer]`, `[Socket]`, `[Screen]`, `[MW →]`)
 
 ---
 
-## 5. Déploiement
+## 5. Serveur Node.js (`server.js`)
 
-L'application est déployée sur une **VM OpenStack** (`ubuntu@192.168.166.120`) :
+### 5.1 Initialisation
 
-- **nginx** assure la terminaison SSL sur le port 80 et proxie vers Node.js sur le port 3000
-- **coturn** fournit le relay TURN sur le port 3478
-- Le déploiement se fait manuellement via SSH/SCP (CI/CD en cours de mise en place)
+Le serveur détecte automatiquement les certificats SSL :
+- Si `cert.pem` + `key.pem` trouvés → HTTPS + multiplexeur TCP
+- Sinon → HTTP simple (mode développement)
+
+### 5.2 Middleware Socket.IO côté serveur
+
+Un middleware de connexion logge chaque nouvelle connexion :
+```js
+io.use((socket, next) => {
+  console.log(`[IO-MW] Nouvelle connexion depuis ${socket.handshake.address}`);
+  next();
+});
+```
+
+### 5.3 Gestion des joueurs
+
+- **Stockage en mémoire** : `players = { [socketId]: { id, peerId, x, y, color, name } }`
+- **Spawn** : position aléatoire dans le Hall d'entrée (zone sûre sans collision)
+- **Couleurs** : palette de 12 couleurs pixel-art attribuées aléatoirement
+
+### 5.4 Multiplexeur TCP
+
+Le mux inspecte le premier octet de chaque connexion TCP pour router :
+
+```
+┌──────────────┐
+│ Port externe │──── 0x16 ou 0x80+ ──→ HTTPS (127.0.0.1:8443)
+│    (3000)    │──── Autre octet   ──→ coturn (127.0.0.1:3478)
+└──────────────┘
+```
 
 ---
 
-## 6. Points Techniques Clés
+## 6. Déploiement et Commandes
 
-### Pourquoi pas de framework frontend ?
-Le projet utilise du **JavaScript vanilla** avec des **IIFE modules** (`const Module = (() => { ... })()`) pour l'encapsulation. Chaque module exporte une API publique via `window.ModuleName`. C'est un choix délibéré pour :
-- Comprendre les mécanismes bas niveau (Canvas, WebRTC, WebSocket)
-- Éviter la complexité d'un bundler (webpack/vite)
-- Garder le code léger et explicite
+### 6.1 Développement local
 
-### Pourquoi PeerJS et pas WebRTC natif ?
-PeerJS **simplifie** le signaling WebRTC (échange SDP + ICE) en fournissant un serveur de signaling intégré (`ExpressPeerServer`). Sans PeerJS, il faudrait implémenter manuellement tout le protocole d'échange d'offres/réponses SDP via Socket.IO.
+```bash
+# Terminal 1 — Serveur
+cd server && npm install && npm start   # :3000
 
-### Pourquoi des certificats auto-signés ?
-`getUserMedia()` (caméra/micro) et `getDisplayMedia()` (partage d'écran) **exigent un contexte sécurisé** (HTTPS ou localhost). Sur une VM sans nom de domaine, on utilise des certificats auto-signés. Le navigateur affiche un avertissement, mais les APIs fonctionnent.
+# Terminal 2 — Client Vite (avec proxy)
+cd client && npm install && npm run dev # :5173, proxy → :3000
+```
 
-### Pourquoi Socket.IO pour le chat et pas WebRTC DataChannel ?
-Le chat est une **fonctionnalité globale** : tous les joueurs peuvent voir les messages, pas seulement ceux connectés en P2P (qui sont dans un rayon de 200px). Socket.IO via le serveur permet de **broadcaster** à tous. De plus, Socket.IO gère automatiquement la reconnexion et garantit la fiabilité de la livraison des messages.
+### 6.2 Build de production
 
-### Comment le partage d'écran se distingue de l'appel visio ?
-Les deux passent par PeerJS (`peer.call()`), mais le partage d'écran utilise un **`metadata: { type: 'screenshare' }`**. Côté réception, `webrtc.js` vérifie ce metadata pour router l'appel vers `ScreenShare.handleIncomingScreenShare()` au lieu du traitement visio normal. Les deux appels coexistent en parallèle.
+```bash
+cd client && npm run build   # → dist/
+```
 
-### Rendu Canvas — pourquoi deux modes de lissage ?
-- **`imageSmoothingEnabled = false`** pour le rendu de la carte (tiles pixel-art nettes)
-- **`imageSmoothingEnabled = true` + `quality = 'high'`** pour les joueurs et vidéos (éviter la pixélisation des flux WebRTC)
+### 6.3 Déploiement sur VM
+
+```bash
+# Upload build
+scp -i tiw8-projet2.pem -r client/dist/* ubuntu@192.168.166.120:~/pixelmeet/client/dist/
+
+# Restart serveur
+ssh -i tiw8-projet2.pem ubuntu@192.168.166.120
+sudo fuser -k 8443/tcp 3000/tcp 2>/dev/null
+cd ~/pixelmeet/server && sudo nohup node server.js > /tmp/pixelmeet.log 2>&1 &
+
+# Vérifier
+sudo tail -f /tmp/pixelmeet.log
+```
+
+### 6.4 Services système
+
+```bash
+sudo systemctl restart nginx    # Reverse proxy
+sudo systemctl restart coturn   # TURN relay
+```
 
 ---
 
-## 7. Résumé des Technologies
+## 7. Auteurs
 
-```
-Frontend        : JavaScript vanilla ES6, Canvas 2D, HTML5, CSS3
-Backend         : Node.js 22, Express 4, Socket.IO 4, PeerJS/peer 1
-WebRTC          : PeerJS client (CDN), STUN (Google), TURN (coturn)
-Médias          : getUserMedia (1280×720@30fps), getDisplayMedia (1920×1080@15fps)
-Reverse Proxy   : nginx (SSL termination, WebSocket proxy)
-Déploiement     : OpenStack VM, SSH/SCP (CI/CD en cours)
-Versioning      : Git, GitLab Forge Lyon 1
-```
+- **BOUHEDDADJ Ahmed**
+- **YAMANI Abdeslam**
+
+> Projet TIW8 — Université Claude Bernard Lyon 1 — 2025/2026
