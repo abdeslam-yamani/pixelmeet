@@ -2,3 +2,4 @@ pixelmeet.conf
 *.pem
 node_modules/
 dist/
+presentation-pixelmeet.html

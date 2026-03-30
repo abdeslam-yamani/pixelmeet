@@ -1,10 +1,10 @@
-# PixelMeet — Documentation Technique
+# PrTiw8 — Documentation Technique
 
 > Documentation exhaustive de l'architecture, des modules, des protocoles et des choix techniques du projet.
 
 ## 1. Présentation du Projet
 
-**PixelMeet** est une application web de type « Gather.town » : un monde 2D pixel-art dans lequel les joueurs se déplacent librement et interagissent entre eux via **visioconférence WebRTC de proximité**, **chat textuel temps réel** et **partage d'écran**.
+**PrTiw8** est une application web de type « Gather.town » : un monde 2D pixel-art dans lequel les joueurs se déplacent librement et interagissent entre eux via **visioconférence WebRTC de proximité**, **chat textuel temps réel** et **partage d'écran**.
 
 ### Fonctionnalités principales
 | Fonctionnalité | Partie | Technologie clé |

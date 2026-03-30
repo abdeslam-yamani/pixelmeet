@@ -1,4 +1,4 @@
-# 🎮 PixelMeet
+# 🎮 PrTiw8
 
 **Application web collaborative de type Gather.town** — un monde 2D pixel-art dans lequel les joueurs se déplacent librement et interagissent via visioconférence WebRTC de proximité, chat textuel temps réel et partage d'écran.
 
